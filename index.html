@@ -860,7 +860,7 @@ const SECOES_APP = [
   { id: 'resumo', nome: 'Resumo da empresa', vistas: [['painel', 'Resumo']] },
   { id: 'estoque', nome: 'Estoque', vistas: [['estoque', 'Estoque'], ['contagem', 'Contagem'], ['cadastros', 'Cadastros']] },
   { id: 'impressoes', nome: 'Impressões', vistas: [['imprimir', 'O que imprimir'], ['impressao', 'Registrar impressão'], ['filamentos', 'Filamentos']] },
-  { id: 'financeiro', nome: 'Financeiro', vistas: [['fin:resumo', 'Resumo do mês'], ['fin:lanc', 'Entradas e saídas'], ['fin:contas', 'Contas a pagar'], ['fin:fixas', 'Contas fixas'], ['fin:compras', 'Lista de compras'], ['precos', 'Preços']] },
+  { id: 'financeiro', nome: 'Financeiro', vistas: [['fin:resumo', 'Resumo do mês'], ['fin:lanc', 'Entradas e saídas'], ['fin:contas', 'Contas a pagar'], ['fin:fixas', 'Contas fixas'], ['fin:compras', 'Lista de compras'], ['precos', 'Preços'], ['orcamento', 'Orçamento']] },
   { id: 'backup', nome: 'Backup', vistas: [['backup', 'Backup e planilha']] }
 ];
 const VISTAS = SECOES_APP.flatMap(x => x.vistas);
@@ -888,7 +888,7 @@ function render() {
   const u = pilhaDesfazer[pilhaDesfazer.length - 1];
   bd.disabled = !u;
   bd.querySelector('.desc').textContent = u ? 'Desfazer: ' + u.desc : 'Desfazer';
-  const f = { painel: telaPainel, estoque: telaEstoque, imprimir: telaImprimir, contagem: telaContagem, cadastros: telaCadastros, backup: telaBackup, impressao: telaImpressao, movimentos: telaMovimentos, filamentos: telaFilamentos, precos: telaPrecos, financeiro: telaFinanceiro }[UI.vista] || telaPainel;
+  const f = { painel: telaPainel, estoque: telaEstoque, imprimir: telaImprimir, contagem: telaContagem, cadastros: telaCadastros, backup: telaBackup, impressao: telaImpressao, movimentos: telaMovimentos, filamentos: telaFilamentos, precos: telaPrecos, orcamento: telaOrcamento, financeiro: telaFinanceiro }[UI.vista] || telaPainel;
   const app = $('#app');
   const foco = document.activeElement && document.activeElement.id;
   // guarda onde cada grade estava rolada para o lado (para não voltar ao começo depois de mexer no estoque)
@@ -2650,7 +2650,7 @@ function calcPreco(fi) {
     r.base = r.B + r.C + r.D;
   } else {
     const g = num(fi.g), h = num(fi.h), acab = num(fi.acab);
-    r.F = g / 1000 * P.kg;                                      // filamento
+    r.F = g / 1000 * (fi.kg ?? P.kg);                           // filamento (o orçamento pode usar o preço de um rolo)
     r.G = h * (P.W / 1000) * P.kwh;                             // energia
     r.H = h * (P.impressora / P.vida);                          // desgaste da máquina
     r.I = acab / 60 * P.hora;                                   // mão de obra
@@ -2741,6 +2741,92 @@ function valorEstoque() {
 }
 
 /* ---------- TELA PREÇOS ---------- */
+/* =====================================================================
+   ORÇAMENTO RÁPIDO — "vale a pena imprimir essa peça?"
+   Só uma conta: nada é salvo no estoque nem no financeiro. Usa os mesmos custos dos Preços.
+   ===================================================================== */
+const novoOrc = () => ({ nome: '', rolo: '', g: '', hh: '', mm: '', acab: '', outros: '', qtd: '1', emb: true, preco: '' });
+function orcRolos() {
+  const vistos = new Set();
+  return S.rolos.filter(r => !r.arquivado && r.precoKg > 0).filter(r => { const k = descRolo(r) + '|' + r.precoKg.toFixed(2); if (vistos.has(k)) return false; vistos.add(k); return true; });
+}
+function contaOrc(o) {
+  const P = S.param, rolo = S.rolos.find(x => x.id === o.rolo);
+  const kg = rolo && rolo.precoKg > 0 ? rolo.precoKg : P.kg;
+  const fi = { tipo: 'peca', g: num(o.g), h: num(o.hh) + num(o.mm) / 60, acab: num(o.acab), outros: num(o.outros), emb: false, kg };
+  const r = calcPreco(fi), n = Math.max(1, Math.round(num(o.qtd) || 1)), emb = o.emb ? P.embalagem : 0;
+  const x = { r, n, kg, emb, unit: r.base };                    // custo de 1 peça (sem embalagem)
+  x.custo = r.base * n + emb;                                   // custo do pedido todo (1 embalagem)
+  const div = 1 - P.margem - P.taxa - P.despesas, divMin = 1 - P.margemMin - P.taxa - P.despesas;
+  x.sugTotal = div > 0 ? arred05(x.custo / div) : null;
+  x.minTotal = divMin > 0 ? arred05(x.custo / divMin) : null;
+  x.empate = 1 - P.taxa - P.despesas > 0 ? arred05(x.custo / (1 - P.taxa - P.despesas)) : null;
+  x.cobro = num(o.preco) > 0 ? num(o.preco) * n : null;          // o preço digitado é por peça
+  if (x.cobro) { x.lucro = x.cobro - x.custo - x.cobro * (P.taxa + P.despesas); x.margem = x.lucro / x.cobro; }
+  return x;
+}
+function htmlOrcRes() {
+  const o = UI.orc, x = contaOrc(o), P = S.param, cada = v => x.n > 1 && v != null ? `<span class="peq muted">${fmtR(v / x.n)} cada</span>` : '';
+  if (!(num(o.g) > 0)) return `<p class="muted">Coloque pelo menos o <b>peso</b> que o fatiador mostrou para ver a conta.</p>`;
+  let h = '';
+  if (!(num(o.hh) + num(o.mm) > 0)) h += `<div class="aviso amarelo peq">Sem o tempo de impressão a conta fica sem energia e desgaste da impressora. Coloque o tempo que o fatiador mostrou.</div>`;
+  h += `<div class="numeros">
+    <div class="numero"><span class="muted peq">CUSTO PARA FAZER${x.n > 1 ? ` ${x.n} PEÇAS` : ''}</span><b>${fmtR(x.custo)}</b>${cada(x.custo)}</div>
+    <div class="numero zero"><span class="muted peq">NÃO COBRE MENOS QUE</span><b>${x.minTotal != null ? fmtR(x.minTotal) : '—'}</b>${cada(x.minTotal)}<span class="peq muted">margem mínima de ${pct(P.margemMin, 0)}</span></div>
+    <div class="numero ok"><span class="muted peq">PREÇO SUGERIDO</span><b>${x.sugTotal != null ? fmtR(x.sugTotal) : '—'}</b>${cada(x.sugTotal)}<span class="peq muted">margem desejada de ${pct(P.margem, 0)}</span></div></div>`;
+  if (x.cobro) {
+    const sm = situacaoMargem(x.margem);
+    const frase = { ok: 'Vale a pena: o preço cobre os custos e dá a margem que você quer.', baixo: 'Dá lucro, mas abaixo da margem que você quer.', zero: x.margem < 0 ? 'Não vale: com esse preço você paga para fazer.' : 'Lucro muito baixo: abaixo da margem mínima.' }[sm.st] || '';
+    h += `<div class="aviso ${sm.st === 'ok' ? 'lilas' : 'amarelo'}"><div><b>Cobrando ${fmtR(x.cobro)}${x.n > 1 ? ` (${fmtR(x.cobro / x.n)} cada)` : ''}</b>: sobra <b>${fmtR(x.lucro)}</b> de lucro
+      <span class="tag ${sm.st}">${pct(x.margem)} · ${sm.txt}</span><br>${frase}</div></div>`;
+  }
+  const ln = (t, v, b) => `<div><span style="flex:1">${t}</span>${b ? '<b>' + fmtR(v) + '</b>' : fmtR(v)}</div>`, r = x.r, q = x.n > 1 ? ` × ${x.n}` : '';
+  h += `<details style="margin-top:6px"><summary class="peq" style="cursor:pointer;font-weight:700">Ver a conta completa</summary><div class="hist peq" style="margin-top:6px">
+    ${ln(`Filamento (${fmtN(num(o.g), 2)} g × ${fmtR(x.kg)}/kg)${q}`, r.F * x.n)}${ln(`Energia (${fmtHoras(num(o.hh) + num(o.mm) / 60)})${q}`, r.G * x.n)}${ln('Desgaste da impressora' + q, r.H * x.n)}
+    ${ln(`Mão de obra (${fmtN(num(o.acab), 1)} min)${q}`, r.I * x.n)}${ln('Outros materiais' + q, r.E * x.n)}${ln(`Falhas (${pct(P.falha, 0)})${q}`, r.J * x.n)}
+    ${ln('Embalagem' + (o.emb ? '' : ' (não leva)'), x.emb)}${ln('<b>Custo total</b>', x.custo, true)}
+    ${x.empate != null ? ln(`Só para empatar (já tira ${pct(P.taxa + P.despesas, 0)} de taxa e despesas)`, x.empate) : ''}</div></details>`;
+  return h;
+}
+function textoOrc() {
+  const o = UI.orc, x = contaOrc(o), total = x.cobro || x.sugTotal;
+  return `Orçamento PSN\n\nPeça: ${o.nome.trim() || 'peça personalizada'}\nQuantidade: ${x.n}\n` + (x.n > 1 ? `Valor de cada: ${fmtR(total / x.n)}\n` : '') + `Total: ${fmtR(total)}\n\nFeita em impressão 3D, camada por camada.`;
+}
+function telaOrcamento() {
+  UI.orc = Object.assign(novoOrc(), UI.orc);
+  const o = UI.orc, P = S.param;
+  const campo = (k, rot, ph = '', w = 100, modo = 'decimal') => `<label class="mini-campo">${rot}<input type="text" inputmode="${modo}" data-orc="${k}" value="${esc(o[k])}" placeholder="${ph}" style="width:${w}px"></label>`;
+  let h = '';
+  if (P.exemplo) h += `<div class="aviso amarelo peq">⚠️ A conta está usando os <b>valores de exemplo</b> (energia, hora de trabalho, margem…). Coloque os seus em <b>Preços → Parâmetros</b> para o orçamento ficar certo.</div>`;
+  h += `<div class="cartao"><div class="linha-btns" style="justify-content:space-between"><div><h2 style="margin:0">Orçamento rápido</h2>
+    <span class="peq muted">Para quando uma cliente pede uma peça diferente. Coloque o que o fatiador mostrou e veja se vale a pena. <b>Nada é salvo no estoque nem no financeiro.</b></span></div>
+    <button class="btn mini borda" data-a="orcLimpar">Limpar</button></div>
+    <div class="linha-btns" style="align-items:end;margin-top:12px">
+      <label class="mini-campo" style="flex:1;min-width:200px">Peça (opcional)<input type="text" data-orc="nome" value="${esc(o.nome)}" placeholder="ex.: topo de bolo da Ana" style="width:100%"></label>
+      <label class="mini-campo">Filamento<select data-orc="rolo"><option value="">Preço padrão (${fmtR(P.kg)}/kg)</option>${orcRolos().map(r => `<option value="${esc(r.id)}" ${o.rolo === r.id ? 'selected' : ''}>${esc(descRolo(r, ' '))} · ${fmtR(r.precoKg)}/kg</option>`).join('')}</select></label></div>
+    <div class="linha-btns" style="align-items:end;margin-top:10px">
+      ${campo('g', 'Peso de 1 peça (g)', 'ex.: 45')}
+      ${campo('hh', 'Tempo: horas', '0', 70, 'numeric')}${campo('mm', 'e minutos', '0', 70, 'numeric')}
+      ${campo('acab', 'Acabamento (min)', 'ex.: 10')}${campo('outros', 'Outros materiais (R$)', 'ex.: ímã', 130)}
+      ${campo('qtd', 'Quantidade', '1', 80, 'numeric')}</div>
+    <label class="radio" style="margin-top:10px"><input type="checkbox" data-orc="emb" ${o.emb ? 'checked' : ''}> Vai com embalagem (${fmtR(P.embalagem)}, uma por pedido)</label>
+    <div class="linha-btns" style="align-items:end;margin-top:10px">${campo('preco', 'Quanto penso cobrar por peça (R$)', 'opcional', 200)}</div>
+    <p class="peq muted" style="margin-top:6px">Peso e tempo de <b>1 peça</b>. Se a peça usa duas cores, some os pesos e escolha a cor mais cara.</p></div>
+    <div class="cartao"><h3 style="margin-top:0">Resultado</h3><div id="orcRes">${htmlOrcRes()}</div>
+    <div class="linha-btns" style="margin-top:12px"><button class="btn mini prim" data-a="orcCopiar">Copiar orçamento para a cliente</button></div></div>`;
+  return h;
+}
+document.addEventListener('input', e => { const t = e.target; if (!t.dataset.orc || !UI.orc) return; UI.orc[t.dataset.orc] = t.type === 'checkbox' ? t.checked : t.value; gravarUI(); const el = $('#orcRes'); if (el) el.innerHTML = htmlOrcRes(); });
+document.addEventListener('change', e => { const t = e.target; if (!t.dataset.orc || !UI.orc) return; UI.orc[t.dataset.orc] = t.type === 'checkbox' ? t.checked : t.value; gravarUI(); const el = $('#orcRes'); if (el) el.innerHTML = htmlOrcRes(); });
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-a="orcLimpar"],[data-a="orcCopiar"]'); if (!b) return;
+  if (b.dataset.a === 'orcLimpar') { UI.orc = novoOrc(); gravarUI(); render(); return; }
+  const x = contaOrc(UI.orc);
+  if (!(num(UI.orc.g) > 0) || !(x.cobro || x.sugTotal)) { toast('Preencha o peso da peça primeiro'); return; }
+  const txt = textoOrc();
+  navigator.clipboard.writeText(txt).then(() => toast('Orçamento copiado! Cole no WhatsApp da cliente.'), () => alerta('Orçamento', '<pre style="white-space:pre-wrap">' + esc(txt) + '</pre>'));
+});
+
 function telaPrecos() {
   const sub = UI.precoVista || 'produtos';
   let h = `<div class="chips">` + [['produtos', 'Produtos'], ['descontos', 'Descontos por quantidade'], ['combos', 'Combos'], ['parametros', 'Parâmetros']].map(([id, n]) =>

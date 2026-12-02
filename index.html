@@ -2028,7 +2028,6 @@ function coresDoEstoque() {
   const add = (n, h) => { n = String(n || '').trim(); if (!n || n === 'Única') return; const k = semAcento(n); if (!m.has(k)) m.set(k, { nome: n, hex: h }); };
   for (const c of S.categorias) for (const co of c.colunas) { add(co.base || co.nome, co.hex1); if (co.letra) add(co.letra, co.hex2); }
   for (const [n, h] of CORES) add(n, h);
-  for (const r of S.rolos || []) add(r.cor, r.hex);   // cores que você já usou em rolos (ex.: Branco Osso)
   return [...m.values()].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
 }
 function rolosAcabando() { const s = saldosRolos(); return S.rolos.filter(r => !r.arquivado && statusRolo(r, s[r.id] || 0) !== 'ok'); }
@@ -2526,13 +2525,18 @@ async function abrirRolo(id) {
   const r = id ? S.rolos.find(x => x.id === id) : null;
   const v = r || { cor: '', material: 'PLA', marca: '', fab: '', peso: 1000, tam: 1000, preco: '', aviso: null, hex: '#cccccc' };
   const lista = coresDoEstoque();
-  const corpo = `<div class="linha-btns" style="align-items:end"><label class="campo" style="flex:1"><span>Cor (nome PSN, igual ao do estoque)</span><input type="text" name="cor" list="dlCores" value="${esc(v.cor)}" required placeholder="toque e escolha da lista"></label>
+  // nomes de filamento que você já usou → cor PSN (o que aparece nos produtos e no site)
+  const nomeFil = x => (x.fab || '').trim() || x.cor;
+  const fabs = []; for (const x of S.rolos.slice().reverse()) { const n = nomeFil(x); if (n && !fabs.some(f => semAcento(f.n) === semAcento(n))) fabs.push({ n, r: x }); }
+  fabs.sort((a, b) => a.n.localeCompare(b.n, 'pt-BR'));
+  const corpo = `<div class="linha-btns" style="align-items:end"><label class="campo" style="flex:1"><span>Nome do filamento (como vem na embalagem)</span><input type="text" name="fab" list="dlFab" value="${esc(v.fab || '')}" placeholder="ex.: Branco Osso" autocomplete="off"></label>
+      <label class="campo" style="flex:1"><span>Marca</span><input type="text" name="marca" list="dlMarcas" value="${esc(v.marca)}" placeholder="ex.: Esun"></label></div>
+    <datalist id="dlFab">${fabs.map(f => `<option value="${esc(f.n)}">${esc(f.r.marca || '')} → ${esc(f.r.cor)}</option>`).join('')}</datalist>
+    <datalist id="dlMarcas">${[...new Set(S.rolos.map(x => (x.marca || '').trim()).filter(Boolean))].sort().map(x => `<option value="${esc(x)}">`).join('')}</datalist>
+    <div class="linha-btns" style="align-items:end"><label class="campo" style="flex:1"><span>Cor nos produtos (o nome que aparece no estoque e no site)</span><input type="text" name="cor" list="dlCores" value="${esc(v.cor)}" required placeholder="toque e escolha da lista"></label>
       <label class="campo"><span>Amostra</span><input type="color" name="hex" value="${esc(v.hex || '#cccccc')}"></label></div>
     <datalist id="dlCores">${lista.map(c => `<option value="${esc(c.nome)}">`).join('')}</datalist>
-    <div class="linha-btns"><label class="campo" style="flex:1"><span>Marca</span><input type="text" name="marca" list="dlMarcas" value="${esc(v.marca)}" placeholder="ex.: Flashforge"></label>
-      <label class="campo" style="flex:1"><span>Nome no fabricante</span><input type="text" name="fab" value="${esc(v.fab || '')}" placeholder="ex.: Azul Ardósia"></label></div>
-    <datalist id="dlMarcas">${[...new Set(S.rolos.map(x => (x.marca || '').trim()).filter(Boolean))].sort().map(x => `<option value="${esc(x)}">`).join('')}</datalist>
-    <p class="peq muted" style="margin-top:-4px">Use o <b>nome PSN</b> na cor (o mesmo das caixetas e letras) e o nome da embalagem em “Nome no fabricante”. Assim você sabe o que comprar quando acabar.</p>
+    <p class="peq muted" style="margin-top:-4px" id="fabDica">Digite o nome do filamento. Se você já usou esse filamento antes, a <b>cor nos produtos</b> se preenche sozinha. Se for novo, escolha uma vez a cor dos produtos que ele vai virar (ex.: filamento <i>Branco Osso</i> → cor <i>Bege</i>); da próxima vez o sistema lembra. A cliente só vê a cor dos produtos.</p>
     <div class="linha-btns"><label class="campo" style="flex:1"><span>Material</span><input type="text" name="material" list="dlMat" value="${esc(v.material)}"></label></div>
     <datalist id="dlMat">${['PLA', 'PLA Matte', 'PLA Silk', 'PETG', 'ABS', 'TPU'].map(m => `<option value="${m}">`).join('')}</datalist>
     <div class="linha-btns"><label class="campo"><span>Preço do rolo fechado (R$)</span><input type="text" inputmode="decimal" name="preco" value="${fmtIn(v.preco)}" placeholder="opcional" style="width:120px"></label>
@@ -2545,7 +2549,18 @@ async function abrirRolo(id) {
       <p class="peq muted">Com o preço pago, o custo das peças usa o valor real deste rolo. Sem preço, uso o R$/kg geral.</p>
       <label class="campo" style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" name="fin" checked style="width:auto"><span style="margin:0">Lançar a compra no <b>Financeiro</b> (como gasto com filamento)</span></label>`}`;
   const d = await formulario(r ? 'Editar rolo nº ' + r.num : 'Novo rolo', corpo, r ? 'Salvar' : 'Cadastrar', f => {
-    dlg.oninput = e => { if (e.target.name === 'cor') { const ac = lista.find(c => semAcento(c.nome) === semAcento(e.target.value.trim())); if (ac && ac.hex) f.hex.value = ac.hex.toLowerCase(); } };
+    dlg.oninput = e => {
+      if (e.target.name === 'cor') { const ac = lista.find(c => semAcento(c.nome) === semAcento(e.target.value.trim())); if (ac && ac.hex) f.hex.value = ac.hex.toLowerCase(); }
+      if (e.target.name === 'fab') {
+        const ac = fabs.find(x => semAcento(x.n) === semAcento(e.target.value.trim())); if (!ac) return;
+        f.cor.value = ac.r.cor; if (ac.r.hex) f.hex.value = ac.r.hex;
+        if (!f.marca.value.trim() && ac.r.marca) f.marca.value = ac.r.marca;
+        if (ac.r.material) f.material.value = ac.r.material;
+        if (!r && ac.r.tam) f.tam.value = fmtIn(ac.r.tam);
+        if (!r && ac.r.preco > 0 && !f.preco.value.trim()) f.preco.value = fmtIn(ac.r.preco);
+        const d = dlg.querySelector('#fabDica'); if (d) d.innerHTML = `✓ <b>${esc(ac.n)}</b> vira a cor <b>${esc(ac.r.cor)}</b> nos produtos (do jeito que você usou antes).`;
+      }
+    };
   });
   if (!d) return;
   const peso = num(d.peso), preco = num(d.preco), tam = num(d.tam) > 0 ? num(d.tam) : 1000, qtd = Math.max(1, Math.min(50, Math.round(num(d.qtd || 1))));

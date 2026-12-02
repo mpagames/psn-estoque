@@ -2025,7 +2025,7 @@ function editorLinhas(form) {
       <label class="mini-campo">${esc(c.rotuloLinha || 'Item')}<select ${d} data-c="lin"><option value="">— escolha —</option>${c.linhas.map(x => `<option value="${x.id}" ${x.id === ln.lin ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}</select></label>
       <label class="mini-campo">Cor<select ${d} data-c="col" ${l ? '' : 'disabled'}>${!co ? `<option value="">— cor —</option>` : ''}${cols.map(x => `<option value="${x.id}" ${x.id === ln.col ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}</select></label>
       <label class="mini-campo">Qtd<input type="text" inputmode="numeric" ${d} data-c="q" value="${esc(ln.q)}" style="width:60px"></label>
-      ${mesa ? `<label class="mini-campo">Peso de 1 (g)<input type="text" inputmode="decimal" ${d} data-c="peso" value="${esc(ln.peso)}" placeholder="?"></label>
+      ${mesa ? `<label class="mini-campo">Peso de 1 peça (g)<input type="text" inputmode="decimal" ${d} data-c="peso" value="${esc(ln.peso)}" placeholder="?"></label>
       <label class="mini-campo">Acabamento (min)<input type="text" inputmode="decimal" ${d} data-c="acab" value="${esc(ln.acab)}" placeholder="0"></label>` : ''}
       ${co ? `<span class="peq muted ed-tem">${amostra(co, c.id === 'letras' ? l.nome : '')} tem ${Q[chave(c.id, l.id, co.id)] || 0}</span>` : ''}
       <button class="btn mini borda" data-a="edRemover" data-ed="${form}" data-i="${i}" title="Tirar esta linha">✕</button></div>`;
@@ -2180,7 +2180,7 @@ async function excluirMov(id) {
 
 /* ---------- MESA DE IMPRESSÃO ---------- */
 function calcMesa(m) {
-  const P = S.param, out = { linhas: [], erros: [] };
+  const P = S.param, out = { linhas: [], erros: [], avisos: [] };
   for (const ln of m.linhas) {
     if (!ln.lin) continue;
     const c = cat(ln.cat), l = c && c.linhas.find(x => x.id === ln.lin), co = l && c.colunas.find(x => x.id === ln.col);
@@ -2201,6 +2201,13 @@ function calcMesa(m) {
   if (out.linhas.length > 1 && semPeso.length) out.erros.push('Falta o peso de: ' + semPeso.map(x => nomeItem(x.c, x.l, x.co)).join(', ') + '. Ele aparece no fatiador (ou pese uma peça pronta).');
   const gRolos = out.rolos.reduce((s, r) => s + (r.g > 0 ? r.g : 0), 0);
   out.gTotal = gRolos > 0 ? gRolos : out.pesoPecas;
+  // aviso: "Peso de 1" parece ser o peso de todas as peças juntas (a soma passa muito do que saiu do rolo)
+  if (gRolos > 0 && out.pesoPecas > gRolos * 1.4) {
+    const multi = out.linhas.filter(x => x.q > 1 && x.peso > 0);
+    out.avisos.push(`A soma do peso das peças (Qtd × Peso de 1) dá ${fmtN(out.pesoPecas, 1)} g, mas do rolo saíram só ${fmtN(gRolos, 1)} g. ` +
+      `Será que em “Peso de 1” foi o peso de <b>todas juntas</b>? Coloque o peso de <b>uma peça só</b>` +
+      (multi.length ? ': ' + multi.map(x => `${esc(nomeItem(x.c, x.l, x.co))} → ${fmtN(x.peso, 2)} ÷ ${x.q} = <b>${fmtN(x.peso / x.q, 2)} g</b>`).join('; ') : '') + '.');
+  }
   out.h = num(m.h) + num(m.min) / 60;
   let soma = 0, gs = 0;
   for (const r of out.rolos) if (r.g > 0) { soma += r.g * ((r.r && r.r.precoKg) || P.kg); gs += r.g; }
@@ -2256,6 +2263,7 @@ function htmlMesaRes() {
   if (!r.linhas.length) return `<p class="muted">Adicione as peças da mesa para ver o custo de cada uma.</p>`;
   let h = '';
   if (r.erros.length) h += `<div class="aviso amarelo peq">${r.erros.map(esc).join('<br>')}</div>`;
+  if (r.avisos.length) h += `<div class="aviso amarelo peq">⚠️ ${r.avisos.join('<br>')}</div>`;
   if (P.exemplo) h += `<div class="aviso amarelo peq">⚠️ A conta está usando os <b>valores de exemplo da planilha</b> (filamento, energia, hora de trabalho…). Troque pelos seus em “Valores usados no custo”, mais abaixo.</div>`;
   const semTempo = !(r.h > 0);
   const purga = r.gTotal - r.pesoPecas;
@@ -2309,7 +2317,7 @@ async function registrarImpressao(m, rapido) {
   const tirar = r.rolos.filter(x => x.rolo && x.g > 0);
   const negativos = tirar.filter(x => (sal[x.rolo] || 0) - x.g < 0);
   if (!rapido) {
-    const corpo = `<h3>Entra no estoque</h3><div class="hist">${r.linhas.map(x => `<div><span style="flex:1">${esc(nomeItem(x.c, x.l, x.co))}</span><b style="color:var(--ok)">+${x.q}</b></div>`).join('')}</div>
+    const corpo = (r.avisos.length ? `<div class="aviso amarelo peq">⚠️ ${r.avisos.join('<br>')}<br>Se estiver certo, pode registrar assim mesmo.</div>` : '') + `<h3>Entra no estoque</h3><div class="hist">${r.linhas.map(x => `<div><span style="flex:1">${esc(nomeItem(x.c, x.l, x.co))}</span><b style="color:var(--ok)">+${x.q}</b></div>`).join('')}</div>
       <h3 style="margin-top:12px">Sai do filamento</h3>` +
       (tirar.length ? `<div class="hist">${tirar.map(x => { const fica = (sal[x.rolo] || 0) - x.g; return `<div><span style="flex:1">Rolo ${esc(nomeRolo(x.r))}</span><b>−${fmtN(x.g, 1)} g</b><span class="peq" style="color:${fica < 0 ? 'var(--zero)' : 'var(--suave)'}">fica ${fmtN(fica, 0)} g</span></div>`; }).join('')}</div>` : `<p class="muted peq">Nenhum rolo escolhido: não vou descontar filamento.</p>`) +
       (negativos.length ? `<p class="peq" style="color:var(--zero)">Algum rolo vai ficar negativo. Depois vale pesar o rolo e usar “Pesei” na aba Filamentos.</p>` : '') +

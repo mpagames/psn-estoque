@@ -864,7 +864,7 @@ function somar(k, d) {
 const SECOES_APP = [
   { id: 'resumo', nome: 'Resumo da empresa', vistas: [['painel', 'Resumo']] },
   { id: 'estoque', nome: 'Estoque', vistas: [['estoque', 'Estoque'], ['contagem', 'Contagem'], ['cadastros', 'Cadastros']] },
-  { id: 'impressoes', nome: 'Impressões', vistas: [['imprimir', 'O que imprimir'], ['impressao', 'Registrar impressão'], ['filamentos', 'Filamentos']] },
+  { id: 'impressoes', nome: 'Impressões', vistas: [['imprimir', 'O que imprimir'], ['impressao', 'Registrar impressão'], ['perdas', 'Perdas'], ['filamentos', 'Filamentos']] },
   { id: 'financeiro', nome: 'Financeiro', vistas: [['fin:resumo', 'Resumo do mês'], ['fin:lanc', 'Entradas e saídas'], ['fin:contas', 'Contas a pagar'], ['fin:fixas', 'Contas fixas'], ['fin:compras', 'Lista de compras'], ['precos', 'Preços'], ['orcamento', 'Orçamento']] },
   { id: 'backup', nome: 'Backup', vistas: [['backup', 'Backup e planilha']] }
 ];
@@ -893,7 +893,7 @@ function render() {
   const u = pilhaDesfazer[pilhaDesfazer.length - 1];
   bd.disabled = !u;
   bd.querySelector('.desc').textContent = u ? 'Desfazer: ' + u.desc : 'Desfazer';
-  const f = { painel: telaPainel, estoque: telaEstoque, imprimir: telaImprimir, contagem: telaContagem, cadastros: telaCadastros, backup: telaBackup, impressao: telaImpressao, movimentos: telaMovimentos, filamentos: telaFilamentos, precos: telaPrecos, orcamento: telaOrcamento, financeiro: telaFinanceiro }[UI.vista] || telaPainel;
+  const f = { painel: telaPainel, estoque: telaEstoque, imprimir: telaImprimir, contagem: telaContagem, cadastros: telaCadastros, backup: telaBackup, impressao: telaImpressao, perdas: telaPerdas, movimentos: telaMovimentos, filamentos: telaFilamentos, precos: telaPrecos, orcamento: telaOrcamento, financeiro: telaFinanceiro }[UI.vista] || telaPainel;
   const app = $('#app');
   const foco = document.activeElement && document.activeElement.id;
   // guarda onde cada grade estava rolada para o lado (para não voltar ao começo depois de mexer no estoque)
@@ -956,6 +956,25 @@ function gerarFixas(mes) {
 function contasAbertas() { return S.finLanc.filter(l => l.tipo === 'sai' && !l.pago).sort((a, b) => a.data.localeCompare(b.data)); }
 const contasUrgentes = () => contasAbertas().filter(l => diasAte(l.data) <= 3);
 
+/* doações: vêm do estoque (movimentos tipo 'doacao'); o valor é o CUSTO das peças.
+   Não entram no lucro nem no caixa: o material já foi lançado como gasto quando você comprou. */
+function custoPecaK(k) {
+  const a = acharPorChave(k); if (!a) return null;
+  const fi = fichaDe(pidDoItem(a.c, a.l));
+  if (fichaPreenchida(fi)) return calcPreco(fi).base;
+  return S.custos[k] ? S.custos[k].v : null;
+}
+function doacoesDoMes(m) {
+  const G = {};
+  for (const x of S.movs) {
+    if (x.tipo !== 'doacao' || mesDe(diaLocal(x.t)) !== m) continue;
+    const id = x.doacao || x.id, g = G[id] || (G[id] = { id, data: diaLocal(x.t), obs: x.obs || 'Doação', itens: [], custo: 0, semCusto: 0 });
+    const q = -x.d, c = custoPecaK(x.k);
+    g.itens.push({ k: x.k, q });
+    if (c == null) g.semCusto += q; else g.custo += c * q;
+  }
+  return Object.values(G).map(g => Object.assign(g, { custo: round2(g.custo) }));
+}
 function resumoMes(m) {
   const L = S.finLanc.filter(l => mesDe(l.data) === m);
   const soma = f => round2(L.filter(f).reduce((s, l) => s + l.valor, 0));
@@ -969,6 +988,8 @@ function resumoMes(m) {
   r.caixa = round2(r.recebido - r.pago);
   r.aPagar = soma(l => l.tipo === 'sai' && !l.pago);
   r.n = L.length;
+  r.doacoes = round2(doacoesDoMes(m).reduce((s, d) => s + d.custo, 0));
+  r.perdas = round2((S.perdas || []).filter(p => mesDe(diaLocal(p.t)) === m).reduce((s, p) => s + (p.custo || 0), 0));
   // ajudas que vêm do estoque: custo das impressões registradas e peças que saíram como venda
   r.custoImpressoes = round2(S.impressoes.filter(i => mesDe(i.t) === m && i.total).reduce((s, i) => s + i.total, 0));
   r.pecasVendidas = S.movs.filter(x => x.tipo === 'saida' && mesDe(x.t) === m).reduce((s, x) => s - x.d, 0);
@@ -1011,6 +1032,8 @@ function finResumo() {
     <div class="numero ${cor(r.lucro)}" style="border-left-width:10px"><span class="muted peq">LUCRO DO MÊS</span><b class="rs">${fmtR(r.lucro)}</b><span class="peq muted">${r.vendas ? 'sobram ' + fmtR(r.margem * 100) + ' de cada R$ 100,00 vendidos' : 'registre as vendas para ver a margem'}</span></div>
     <div class="numero"><span class="muted peq">Investimentos</span><b class="rs">${fmtR(r.invest)}</b><span class="peq muted">não entram no lucro</span></div>
     <div class="numero"><span class="muted peq">Retiradas (pró-labore)</span><b class="rs">${fmtR(r.retirada)}</b></div>
+    <div class="numero zero"><span class="muted peq">⚠️ Impressões perdidas</span><b class="rs">${fmtR(r.perdas)}</b><span class="peq muted">filamento, energia e máquina · não entra no lucro</span></div>
+    <div class="numero" style="border-color:#C77DBA"><span class="muted peq">🎁 Doações</span><b class="rs">${fmtR(r.doacoes)}</b><span class="peq muted">custo das peças doadas · não entra no lucro</span></div>
     <div class="numero ${cor(r.caixa)}"><span class="muted peq">Caixa do mês</span><b class="rs">${fmtR(r.caixa)}</b><span class="peq muted">recebido − pago${r.aPagar ? ' · falta pagar ' + fmtR(r.aPagar) : ''}</span></div>
   </div>`;
   // como ler
@@ -1054,14 +1077,28 @@ function finLinhaConta(l) {
 function finLancamentos() {
   const m = UI.finMes, f = UI.finFiltro || 'todos';
   let L = S.finLanc.filter(l => mesDe(l.data) === m);
-  if (f === 'ent') L = L.filter(l => l.tipo === 'ent'); else if (f === 'sai') L = L.filter(l => l.tipo === 'sai');
+  if (f === 'ent') L = L.filter(l => l.tipo === 'ent'); else if (f === 'sai') L = L.filter(l => l.tipo === 'sai'); else if (f === 'doa') L = [];
+  const D = f === 'todos' || f === 'doa' ? doacoesDoMes(m) : [];
+  const doado = D.reduce((s, d) => s + d.custo, 0);
   L.sort((a, b) => b.data.localeCompare(a.data) || (b.id > a.id ? 1 : -1));
   const ent = L.filter(l => l.tipo === 'ent').reduce((s, l) => s + l.valor, 0), sai = L.filter(l => l.tipo === 'sai').reduce((s, l) => s + l.valor, 0);
-  let h = seletorMes() + `<div class="chips">${[['todos', 'Tudo'], ['ent', 'Só entradas'], ['sai', 'Só saídas']].map(([id, n]) => `<button class="chip ${f === id ? 'ativo' : ''}" data-a="finFiltro" data-v="${id}">${n}</button>`).join('')}</div>
-    <p class="peq muted">${plural(L.length, 'lançamento', 'lançamentos')} · entrou <b style="color:var(--ok)">${fmtR(ent)}</b> · saiu <b style="color:var(--zero)">${fmtR(sai)}</b></p>`;
-  if (!L.length) return h + `<div class="cartao muted">Nada lançado em ${nomeMes(m)}.</div>`;
+  let h = seletorMes() + `<div class="chips">${[['todos', 'Tudo'], ['ent', 'Só entradas'], ['sai', 'Só saídas'], ['doa', 'Só doações']].map(([id, n]) => `<button class="chip ${f === id ? 'ativo' : ''}" data-a="finFiltro" data-v="${id}">${n}</button>`).join('')}</div>
+    <p class="peq muted">${f === 'doa' ? '' : `${plural(L.length, 'lançamento', 'lançamentos')} · entrou <b style="color:var(--ok)">${fmtR(ent)}</b> · saiu <b style="color:var(--zero)">${fmtR(sai)}</b>`}${D.length ? `${f === 'doa' ? '' : ' · '}🎁 ${plural(D.length, 'doação', 'doações')}: <b style="color:#9C4F91">${fmtR(doado)}</b> em custo das peças (não entra no lucro nem no caixa)` : ''}</p>`;
+  if (!L.length && !D.length) return h + `<div class="cartao muted">Nada lançado em ${nomeMes(m)}.</div>`;
   h += `<div class="cartao"><table class="lista responsiva"><thead><tr><th>Data</th><th>Descrição</th><th class="r-esconde">Categoria</th><th style="text-align:right">Valor</th><th class="r-esconde">Situação</th><th></th></tr></thead><tbody>`;
-  for (const l of L) {
+  const linhas = L.map(l => ({ data: l.data, id: l.id, l })).concat(D.map(d => ({ data: d.data, id: d.id, d })));
+  linhas.sort((a, b) => b.data.localeCompare(a.data) || (b.id > a.id ? 1 : -1));
+  for (const { l, d } of linhas) {
+    if (d) {
+      const n = d.itens.reduce((s, x) => s + x.q, 0);
+      const nomes = d.itens.map(x => { const a = acharPorChave(x.k); return (x.q > 1 ? x.q + '× ' : '') + (a ? nomeItem(a.c, a.l, a.co) : x.k); }).join(', ');
+      h += `<tr style="background:#FBF3FA"><td class="peq muted">${dataBr(d.data)}</td><td><b>🎁 ${esc(d.obs)}</b><br><span class="peq muted">📦 ${esc(nomes)}</span></td>
+        <td class="r-esconde peq">Doação<br><span class="muted">não entra no lucro</span></td>
+        <td style="text-align:right;font-weight:800;white-space:nowrap;color:#9C4F91">${fmtR(d.custo)}${d.semCusto ? `<br><span class="peq muted" style="font-weight:400">${plural(d.semCusto, 'peça', 'peças')} sem custo</span>` : ''}</td>
+        <td class="r-esconde"><span class="tag" style="background:#F3E1F0;color:#9C4F91">doação</span></td>
+        <td style="text-align:right;white-space:nowrap"><button class="btn mini borda" data-a="doaExcluir" data-id="${esc(d.id)}" aria-label="Desfazer doação" title="Desfazer doação (as peças voltam ao estoque)">✕</button></td></tr>`;
+      continue;
+    }
     const g = l.tipo === 'ent' ? null : FIN_GRUPOS[l.grupo || 'outras'];
     h += `<tr><td class="peq muted">${dataBr(l.data)}</td><td><b>${esc(l.desc)}</b>${l.forma || l.itens ? `<br><span class="peq muted">${[l.forma, l.itens && l.itens.length ? '📦 ' + plural(l.itens.reduce((s, x) => s + x.q, 0), 'peça', 'peças') + ' do estoque' : ''].filter(Boolean).map(esc).join(' · ')}</span>` : ''}</td>
       <td class="r-esconde peq">${esc(l.cat || '')}${g ? `<br><span class="muted">${esc(g.nome)}</span>` : ''}</td>
@@ -1966,6 +2003,7 @@ function normalizar(st) {
   st.rolos = st.rolos || [];
   st.filmovs = st.filmovs || [];
   st.impressoes = st.impressoes || [];
+  st.perdas = st.perdas || [];
   st.custos = st.custos || {};
   st.param = Object.assign(JSON.parse(JSON.stringify(PARAM_EXEMPLO)), { exemplo: true }, st.param || {});
   st.fichas = st.fichas || {};
@@ -2563,7 +2601,7 @@ async function pesarRolo(id) {
 function histRolo(id) {
   const r = S.rolos.find(x => x.id === id);
   const ms = S.filmovs.filter(f => f.rolo === id).slice().reverse();
-  const rot = { novo: 'rolo novo', impressao: 'impressão', uso: 'uso', pesagem: 'pesagem' };
+  const rot = { novo: 'rolo novo', impressao: 'impressão', uso: 'uso', pesagem: 'pesagem', perda: 'impressão perdida' };
   abrirDialogo(`<div class="dlg-corpo"><h2>Rolo nº ${r.num}</h2><p class="muted">${esc(descRolo(r))}</p>
     <div class="hist">${ms.map(m => `<div><span class="d">${fmtData(m.t)}</span><span class="v" style="min-width:70px;color:${m.g > 0 ? 'var(--ok)' : 'var(--zero)'}">${m.g > 0 ? '+' : '−'}${fmtN(Math.abs(m.g), 1)} g</span><span>${esc(rot[m.tipo] || m.tipo)}${m.obs ? ' <span class="muted">· ' + esc(m.obs) + '</span>' : ''}</span></div>`).join('') || '<span class="muted">Sem movimentos.</span>'}</div></div>
     <div class="dlg-pe"><button class="btn prim" data-r="1">Fechar</button></div>`);
@@ -2837,6 +2875,102 @@ function textoOrc() {
   const o = UI.orc, x = contaOrc(o), total = x.cobro || x.sugTotal;
   return `Orçamento PSN\n\nPeça: ${o.nome.trim() || 'peça personalizada'}\nQuantidade: ${x.n}\n` + (x.n > 1 ? `Valor de cada: ${fmtR(total / x.n)}\n` : '') + `Total: ${fmtR(total)}\n\nFeita em impressão 3D, camada por camada.`;
 }
+/* ---------- PERDAS: impressões que deram errado ---------- */
+const MOTIVOS_PERDA = ['Acabou o filamento', 'Faltou energia', 'Arquivo errado', 'Descolou da mesa', 'Entupiu o bico', 'Peça saiu com defeito', 'Outro'];
+const novaPerda = () => ({ dia: '', motivo: '', peca: '', rolos: [{ rolo: '', g: '' }], h: '', min: '', obs: '' });
+function contaPerda(pd) {
+  const P = S.param;
+  const rolos = (pd.rolos || []).map(r => ({ rolo: r.rolo, r: S.rolos.find(x => x.id === r.rolo), g: num(r.g) })).filter(r => r.g > 0);
+  const g = rolos.reduce((s, r) => s + r.g, 0), h = num(pd.h) + num(pd.min) / 60;
+  const fil = rolos.reduce((s, r) => s + r.g / 1000 * ((r.r && r.r.precoKg) || P.kg), 0);
+  const ene = h * (P.W / 1000) * P.kwh, desg = h * (P.impressora / P.vida);
+  return { rolos, g, h, fil, ene, desg, custo: round2(fil + ene + desg) };
+}
+function htmlPerdaRes() {
+  const x = contaPerda(UI.perda);
+  if (!(x.g > 0) && !(x.h > 0)) return `<p class="peq muted">Preencha os gramas e o tempo para ver quanto foi perdido.</p>`;
+  return `<div class="hist" style="max-width:420px">
+    <div><span style="flex:1">Filamento (${fmtN(x.g, 1)} g)</span><b>${fmtR(x.fil)}</b></div>
+    <div><span style="flex:1">Energia (${fmtHoras(x.h)})</span><b>${fmtR(x.ene)}</b></div>
+    <div><span style="flex:1">Desgaste da impressora</span><b>${fmtR(x.desg)}</b></div>
+    <div><span style="flex:1"><b>Perdido nesta impressão</b></span><b style="color:var(--zero)">${fmtR(x.custo)}</b></div></div>`;
+}
+function resumoPerdas(lista) {
+  const por = {};
+  for (const p of lista) { const m = por[p.motivo] || (por[p.motivo] = { n: 0, g: 0, h: 0, custo: 0 }); m.n++; m.g += p.gTotal || 0; m.h += p.h || 0; m.custo += p.custo || 0; }
+  const tot = lista.reduce((o, p) => (o.n++, o.g += p.gTotal || 0, o.h += p.h || 0, o.custo += p.custo || 0, o), { n: 0, g: 0, h: 0, custo: 0 });
+  return { por: Object.entries(por).sort((a, b) => b[1].custo - a[1].custo), tot };
+}
+function telaPerdas() {
+  if (!UI.perda || !Array.isArray(UI.perda.rolos)) UI.perda = novaPerda();
+  const pd = UI.perda, lista = (S.perdas || []).slice().sort((a, b) => b.t.localeCompare(a.t));
+  let h = `<div class="aviso lilas"><div>Registre aqui as <b>impressões que deram errado</b> (acabou o filamento, faltou energia, arquivo errado…). O filamento perdido sai do rolo e você vê <b>quanto está perdendo e por quê</b>. Nenhuma peça entra no estoque.</div></div>`;
+  h += `<div class="cartao"><h2>Registrar uma perda</h2>
+    <div class="linha-btns" style="align-items:end">
+      <label class="mini-campo">Motivo<select data-pd="motivo"><option value="">— escolha —</option>${MOTIVOS_PERDA.map(m => `<option ${pd.motivo === m ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
+      <label class="mini-campo" style="flex:1;min-width:200px">O que estava imprimindo (opcional)<input type="text" data-pd="peca" value="${esc(pd.peca)}" placeholder="ex.: 3 árvores de Natal" style="width:100%"></label>
+      <label class="mini-campo">Data<input type="date" data-pd="dia" value="${pd.dia || hojeISO()}" max="${hojeISO()}" style="width:auto"></label></div>
+    <h3>Filamento perdido</h3>
+    ${pd.rolos.map((r, i) => `<div class="linha-btns" style="align-items:end;margin-bottom:6px">
+      <label class="mini-campo" style="flex:1;min-width:220px">Rolo<select data-pdr="${i}" data-c="rolo">${opcoesRolos(r.rolo)}</select></label>
+      <label class="mini-campo">Gramas perdidos<input type="text" inputmode="decimal" data-pdr="${i}" data-c="g" value="${esc(r.g)}" placeholder="g" style="width:90px"></label>
+      ${pd.rolos.length > 1 ? `<button class="btn mini borda" data-a="perdaRoloRem" data-i="${i}">✕</button>` : ''}</div>`).join('')}
+    <div class="linha-btns"><button class="btn mini borda" data-a="perdaRoloAdd">+ Outro rolo (outra cor)</button></div>
+    <p class="peq muted">Se parou no meio, coloque <b>quanto já tinha saído</b>: pese o que sobrou na mesa (peça + sujeira), ou veja no fatiador até a camada em que parou. Se foi até o fim (arquivo errado), use o total do fatiador.</p>
+    <div class="linha-btns" style="align-items:end;margin-top:10px">
+      <label class="mini-campo">Tempo perdido: horas<input type="text" inputmode="numeric" data-pd="h" value="${esc(pd.h)}" style="width:70px"></label>
+      <label class="mini-campo">minutos<input type="text" inputmode="numeric" data-pd="min" value="${esc(pd.min)}" style="width:70px"></label>
+      <label class="mini-campo" style="flex:1;min-width:200px">Observação (o que aprendi, opcional)<input type="text" data-pd="obs" value="${esc(pd.obs)}" placeholder="ex.: conferir o rolo antes de começar" style="width:100%"></label></div>
+    <div id="perdaRes" style="margin-top:12px">${htmlPerdaRes()}</div>
+    <div class="linha-btns" style="margin-top:12px"><button class="btn perigo" data-a="perdaRegistrar">Registrar perda</button><button class="btn borda" data-a="perdaLimpar">Limpar</button></div></div>`;
+  if (!lista.length) return h + `<div class="cartao muted">Nenhuma perda registrada ainda. 🙌</div>`;
+  const mes = mesDe(hojeISO()), rm = resumoPerdas(lista.filter(p => mesDe(diaLocal(p.t)) === mes)), rt = resumoPerdas(lista);
+  const tabela = r => `<table class="lista"><thead><tr><th>Motivo</th><th style="text-align:right">Vezes</th><th style="text-align:right">Filamento</th><th style="text-align:right">Tempo</th><th style="text-align:right">Perdido</th></tr></thead><tbody>${r.por.map(([m, v]) => `<tr><td>${esc(m)}</td><td style="text-align:right">${v.n}</td><td style="text-align:right">${fmtN(v.g, 0)} g</td><td style="text-align:right">${fmtHoras(v.h)}</td><td style="text-align:right"><b>${fmtR(v.custo)}</b></td></tr>`).join('')}
+    <tr><td><b>Total</b></td><td style="text-align:right"><b>${r.tot.n}</b></td><td style="text-align:right"><b>${fmtN(r.tot.g, 0)} g</b></td><td style="text-align:right"><b>${fmtHoras(r.tot.h)}</b></td><td style="text-align:right"><b style="color:var(--zero)">${fmtR(r.tot.custo)}</b></td></tr></tbody></table>`;
+  h += `<div class="numeros">
+    <div class="numero zero"><span class="muted peq">Perdido em ${MESES[+mes.slice(5) - 1]}</span><b class="rs">${fmtR(rm.tot.custo)}</b><span class="peq muted">${plural(rm.tot.n, 'impressão', 'impressões')} · ${fmtN(rm.tot.g, 0)} g de filamento</span></div>
+    <div class="numero zero"><span class="muted peq">Perdido desde o começo</span><b class="rs">${fmtR(rt.tot.custo)}</b><span class="peq muted">${plural(rt.tot.n, 'impressão', 'impressões')} · ${fmtN(rt.tot.g, 0)} g de filamento</span></div>
+    <div class="numero baixo"><span class="muted peq">O que mais faz perder</span><b style="font-size:1.2rem">${esc(rt.por[0][0])}</b><span class="peq muted">${plural(rt.por[0][1].n, 'vez', 'vezes')} · ${fmtR(rt.por[0][1].custo)}</span></div></div>`;
+  h += `<div class="cartao"><h2>Por motivo (desde o começo)</h2>${tabela(rt)}</div>`;
+  h += `<div class="cartao"><h2>Perdas registradas</h2><table class="lista responsiva"><thead><tr><th>Data</th><th>Motivo</th><th class="r-esconde">O que era</th><th style="text-align:right">Filamento</th><th style="text-align:right">Perdido</th><th></th></tr></thead><tbody>${lista.slice(0, 80).map(p => `<tr>
+    <td class="peq muted">${dataBr(diaLocal(p.t))}</td><td><b>${esc(p.motivo)}</b>${p.obs ? `<br><span class="peq muted">${esc(p.obs)}</span>` : ''}</td><td class="r-esconde peq">${esc(p.peca || '—')}</td>
+    <td style="text-align:right">${fmtN(p.gTotal, 1)} g${p.h ? `<br><span class="peq muted">${fmtHoras(p.h)}</span>` : ''}</td><td style="text-align:right;color:var(--zero);font-weight:800">${fmtR(p.custo)}</td>
+    <td style="text-align:right"><button class="btn mini borda" data-a="perdaExcluir" data-id="${esc(p.id)}" title="Apagar esta perda (o filamento volta para o rolo)">✕</button></td></tr>`).join('')}</tbody></table></div>`;
+  return h;
+}
+const atualizaPerdaRes = () => { gravarUI(); const el = $('#perdaRes'); if (el) el.innerHTML = htmlPerdaRes(); };
+['input', 'change'].forEach(ev => document.addEventListener(ev, e => {
+  const t = e.target; if (!UI.perda) return;
+  if (t.dataset.pd) { UI.perda[t.dataset.pd] = t.value; atualizaPerdaRes(); }
+  else if (t.dataset.pdr != null) { UI.perda.rolos[+t.dataset.pdr][t.dataset.c] = t.value; atualizaPerdaRes(); }
+}));
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-a^="perda"]'); if (!b) return;
+  const a = b.dataset.a, pd = UI.perda;
+  if (a === 'perdaRoloAdd') { pd.rolos.push({ rolo: '', g: '' }); gravarUI(); render(); return; }
+  if (a === 'perdaRoloRem') { pd.rolos.splice(+b.dataset.i, 1); gravarUI(); render(); return; }
+  if (a === 'perdaLimpar') { UI.perda = novaPerda(); gravarUI(); render(); return; }
+  if (a === 'perdaExcluir') {
+    const p = S.perdas.find(x => x.id === b.dataset.id); if (!p) return;
+    if (!await confirmar('Apagar esta perda?', `<p>${esc(p.motivo)} · ${fmtN(p.gTotal, 1)} g. O filamento volta para o rolo.</p>`, 'Apagar', true)) return;
+    acao('apagar perda', () => { S.perdas = S.perdas.filter(x => x !== p); S.filmovs = S.filmovs.filter(f => f.perda !== p.id); });
+    return;
+  }
+  if (a === 'perdaRegistrar') {
+    const x = contaPerda(pd);
+    if (!pd.motivo) return toast('Escolha o motivo');
+    if (!(x.g > 0)) return toast('Coloque quantos gramas foram perdidos');
+    if (pd.rolos.some(r => num(r.g) > 0 && !r.rolo) && S.rolos.some(r => !r.arquivado)) return toast('Escolha de qual rolo saiu o filamento');
+    const t = dataDe(pd.dia), id = 'p' + uid(), obs = 'Perda: ' + pd.motivo + (pd.peca.trim() ? ' · ' + pd.peca.trim() : '');
+    acao('perda de ' + fmtN(x.g, 0) + ' g', () => {
+      S.perdas.push({ id, t, motivo: pd.motivo, peca: pd.peca.trim(), obs: pd.obs.trim(), gTotal: x.g, h: x.h, custo: x.custo, rolos: x.rolos.map(r => ({ rolo: r.rolo, g: r.g })) });
+      for (const r of x.rolos) if (r.rolo) S.filmovs.push({ id: uid(), t, rolo: r.rolo, g: -r.g, tipo: 'perda', obs, perda: id });
+    });
+    UI.perda = novaPerda(); gravarUI(); render();
+    toast(`Perda registrada: ${fmtN(x.g, 0)} g · ${fmtR(x.custo)}`, true);
+  }
+});
+
 function telaOrcamento() {
   UI.orc = Object.assign(novoOrc(), UI.orc);
   const o = UI.orc, P = S.param;
@@ -3781,6 +3915,12 @@ document.addEventListener('click', async e => {
     case 'finMes': UI.finMes = +b.dataset.d === 0 ? mesDe(hojeISO()) : somaMes(UI.finMes || mesDe(hojeISO()), +b.dataset.d); gravarUI(); render(); break;
     case 'finIrMes': UI.finMes = b.dataset.m; gravarUI(); render(); break;
     case 'finFiltro': UI.finFiltro = b.dataset.v; gravarUI(); render(); break;
+    case 'doaExcluir': (async () => {
+      const id = b.dataset.id, ms = S.movs.filter(x => x.tipo === 'doacao' && (x.doacao || x.id) === id); if (!ms.length) return;
+      const n = ms.reduce((s, x) => s - x.d, 0);
+      if (!await confirmar('Desfazer esta doação?', `<p>${plural(n, 'peça volta', 'peças voltam')} para o estoque e a doação sai da lista.</p>`, 'Desfazer doação')) return;
+      acao('desfazer doação', () => { S.movs = S.movs.filter(x => !ms.includes(x)); });
+    })(); break;
     case 'doacaoNova': vendaAbrir(null, true); break;
     case 'finNovo': if (b.dataset.t === 'ent') vendaAbrir(null); else finAbrir(b.dataset.t, null, !!b.dataset.conta); break;
     case 'finEditar': { const l = S.finLanc.find(x => x.id === b.dataset.id); if (l && l.tipo === 'ent') vendaAbrir(l.id); else finAbrir(null, b.dataset.id); break; }

@@ -2028,6 +2028,7 @@ function coresDoEstoque() {
   const add = (n, h) => { n = String(n || '').trim(); if (!n || n === 'Única') return; const k = semAcento(n); if (!m.has(k)) m.set(k, { nome: n, hex: h }); };
   for (const c of S.categorias) for (const co of c.colunas) { add(co.base || co.nome, co.hex1); if (co.letra) add(co.letra, co.hex2); }
   for (const [n, h] of CORES) add(n, h);
+  for (const r of S.rolos || []) add(r.cor, r.hex);   // cores que você já usou em rolos (ex.: Branco Osso)
   return [...m.values()].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
 }
 function rolosAcabando() { const s = saldosRolos(); return S.rolos.filter(r => !r.arquivado && statusRolo(r, s[r.id] || 0) !== 'ok'); }

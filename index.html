@@ -67,7 +67,11 @@ main{max-width:1200px;margin:0 auto;padding:18px 16px 110px}
 /* Chips / filtros */
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
 .chip{border:1.5px solid var(--borda);background:#fff;border-radius:999px;padding:6px 14px;font-weight:600}
-.chip.ativo{background:var(--roxo);border-color:var(--roxo);color:#fff}
+.chip.ativo{background:#fff;border-color:var(--roxo);color:var(--roxo);box-shadow:inset 0 0 0 1px var(--roxo)}
+/* atalhos das seções (linha de cima): pintados; filtros (embaixo): só a borda */
+.subabas .chip{background:#EFE6FA;border-color:#EFE6FA;color:var(--roxo)}
+.subabas .chip:hover{background:#E2D3F5;border-color:#E2D3F5}
+.subabas .chip.ativo{background:var(--roxo);border-color:var(--roxo);color:#fff;box-shadow:none}
 .filtros{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-bottom:14px}
 .filtros label{display:flex;flex-direction:column;gap:4px;font-size:.8rem;color:var(--suave);font-weight:600}
 input[type=text],input[type=number],input[type=search],select{border:1.5px solid var(--borda);border-radius:10px;padding:9px 11px;background:#fff;min-width:0}
@@ -77,8 +81,9 @@ input:focus,select:focus{outline:2px solid var(--roxo-claro);outline-offset:1px}
 
 /* Painel */
 .numeros{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px}
-.numero{background:#fff;border-radius:var(--raio);box-shadow:var(--sombra);padding:14px 16px;border-left:6px solid var(--roxo)}
+.numero{min-width:0;container-type:inline-size;background:#fff;border-radius:var(--raio);box-shadow:var(--sombra);padding:14px 16px;border-left:6px solid var(--roxo)}
 .numero b{display:block;font-size:2rem;line-height:1.1}
+.numero b.rs{font-size:min(2rem,15cqi);white-space:nowrap}
 .numero.zero{border-color:var(--zero)} .numero.zero b{color:var(--zero)}
 .numero.baixo{border-color:#E0A800} .numero.baixo b{color:var(--baixo)}
 .numero.ok{border-color:var(--verde)}
@@ -979,7 +984,7 @@ function telaFinanceiro() {
   const abas = [['resumo', 'Resumo do mês'], ['lanc', 'Entradas e saídas'], ['contas', 'Contas a pagar'], ['fixas', 'Contas fixas']];
   const nAb = contasAbertas().length;
   let h = `<div class="linha-btns" style="justify-content:flex-end;align-items:center;margin-bottom:12px">
-    <div class="linha-btns"><button class="btn prim" data-a="finNovo" data-t="ent">+ Nova venda</button><button class="btn borda" data-a="finNovo" data-t="sai">+ Novo gasto</button></div></div>`;
+    <div class="linha-btns"><button class="btn prim" data-a="finNovo" data-t="ent">+ Nova venda</button><button class="btn borda" data-a="finNovo" data-t="sai">+ Novo gasto</button><button class="btn borda" data-a="doacaoNova" title="Peças que você deu de presente ou doou">+ Doação</button></div></div>`;
   if (UI.finAba === 'lanc') return h + finLancamentos();
   if (UI.finAba === 'contas') return h + finContas();
   if (UI.finAba === 'fixas') return h + finFixasTela();
@@ -999,14 +1004,14 @@ function finResumo() {
   if (!S.finLanc.length) h += `<div class="aviso lilas"><div><b>Comece por aqui:</b> registre suas <b>vendas</b> em “+ Nova venda” e seus <b>gastos</b> em “+ Novo gasto”.
     As contas que vêm todo mês (energia, internet, MEI…) você cadastra uma vez em <b>Contas fixas</b> e elas aparecem sozinhas todo mês.</div></div>`;
   h += `<div class="numeros">
-    <div class="numero ok"><span class="muted peq">Vendas (entradas)</span><b>${fmtR(r.vendas)}</b></div>
-    <div class="numero baixo"><span class="muted peq">Custo de produção</span><b>${fmtR(r.producao)}</b><span class="peq muted">material das peças</span></div>
-    <div class="numero ${cor(r.bruto)}"><span class="muted peq">Lucro bruto</span><b>${fmtR(r.bruto)}</b><span class="peq muted">vendas − custo de produção</span></div>
-    <div class="numero"><span class="muted peq">Despesas fixas + outras</span><b>${fmtR(r.fixa + r.outras)}</b></div>
-    <div class="numero ${cor(r.lucro)}" style="border-left-width:10px"><span class="muted peq">LUCRO DO MÊS</span><b>${fmtR(r.lucro)}</b><span class="peq muted">${r.vendas ? 'sobram ' + fmtR(r.margem * 100) + ' de cada R$ 100,00 vendidos' : 'registre as vendas para ver a margem'}</span></div>
-    <div class="numero"><span class="muted peq">Investimentos</span><b>${fmtR(r.invest)}</b><span class="peq muted">não entram no lucro</span></div>
-    <div class="numero"><span class="muted peq">Retiradas (pró-labore)</span><b>${fmtR(r.retirada)}</b></div>
-    <div class="numero ${cor(r.caixa)}"><span class="muted peq">Caixa do mês</span><b>${fmtR(r.caixa)}</b><span class="peq muted">recebido − pago${r.aPagar ? ' · falta pagar ' + fmtR(r.aPagar) : ''}</span></div>
+    <div class="numero ok"><span class="muted peq">Vendas (entradas)</span><b class="rs">${fmtR(r.vendas)}</b></div>
+    <div class="numero baixo"><span class="muted peq">Custo de produção</span><b class="rs">${fmtR(r.producao)}</b><span class="peq muted">material das peças</span></div>
+    <div class="numero ${cor(r.bruto)}"><span class="muted peq">Lucro bruto</span><b class="rs">${fmtR(r.bruto)}</b><span class="peq muted">vendas − custo de produção</span></div>
+    <div class="numero"><span class="muted peq">Despesas fixas + outras</span><b class="rs">${fmtR(r.fixa + r.outras)}</b></div>
+    <div class="numero ${cor(r.lucro)}" style="border-left-width:10px"><span class="muted peq">LUCRO DO MÊS</span><b class="rs">${fmtR(r.lucro)}</b><span class="peq muted">${r.vendas ? 'sobram ' + fmtR(r.margem * 100) + ' de cada R$ 100,00 vendidos' : 'registre as vendas para ver a margem'}</span></div>
+    <div class="numero"><span class="muted peq">Investimentos</span><b class="rs">${fmtR(r.invest)}</b><span class="peq muted">não entram no lucro</span></div>
+    <div class="numero"><span class="muted peq">Retiradas (pró-labore)</span><b class="rs">${fmtR(r.retirada)}</b></div>
+    <div class="numero ${cor(r.caixa)}"><span class="muted peq">Caixa do mês</span><b class="rs">${fmtR(r.caixa)}</b><span class="peq muted">recebido − pago${r.aPagar ? ' · falta pagar ' + fmtR(r.aPagar) : ''}</span></div>
   </div>`;
   // como ler
   h += `<details class="cartao"><summary><b>Como ler estes números</b></summary><div class="peq" style="margin-top:8px;line-height:1.6">
@@ -1176,7 +1181,7 @@ async function finFixaAbrir(id) {
    ===================================================================== */
 let VD = null;
 const semAc = t => semAcento(String(t || '')).replace(/\s+/g, ' ').trim();
-function vendaAbrir(id) {
+function vendaAbrir(id, doacao) {
   const l = id ? S.finLanc.find(x => x.id === id) : null;
   calcular();
   VD = l ? { id: l.id, data: l.data, cliente: l.cliente || '', forma: l.forma || 'Pix', valor: fmtIn(l.valor), obs: l.obs || '',
@@ -1184,6 +1189,7 @@ function vendaAbrir(id) {
     : { id: null, data: hojeISO(), cliente: '', forma: 'Pix', valor: '', obs: '', itens: [], avulsos: [], colar: false, avisos: [],
       pk: { cat: '', lin: '', col: '', q: 1 } };
   VD.pk = VD.pk || { cat: '', lin: '', col: '', q: 1 };
+  VD.doacao = !!doacao;
   vendaRender();
   dlg.onclick = e => vendaClique(e);
   dlg.oninput = e => vendaDigitou(e);
@@ -1203,8 +1209,26 @@ function vendaRender() {
     const fica = (Q[x.k] || 0) + qtdOriginal(x.k) - qtdNaVenda(x.k);
     return `<div class="vd-item">${amostra(a.co, a.c.id === 'letras' ? a.l.nome : '')}<div class="vd-nome"><b>${esc(nomeItem(a.c, a.l, a.co))}</b><br><span class="peq ${fica < 0 ? 'neg' : 'muted'}">${esc(a.c.nome)} · no estoque fica ${fica}${fica < 0 ? ' (vai para O que imprimir)' : ''}</span></div>
       <div class="qtd-mini"><button type="button" data-vd="menos" data-i="${i}">−</button><b>${x.q}</b><button type="button" data-vd="mais" data-i="${i}">+</button></div>
-      <input type="text" inputmode="decimal" data-vdp="${i}" value="${esc(x.preco ?? '')}" placeholder="R$ un." title="Preço de 1 (opcional)" style="width:76px">
+      ${VD.doacao ? '' : `<input type="text" inputmode="decimal" data-vdp="${i}" value="${esc(x.preco ?? '')}" placeholder="R$ un." title="Preço de 1 (opcional)" style="width:76px">`}
       <button type="button" class="btn mini borda" data-vd="tirar" data-i="${i}" aria-label="Tirar">✕</button></div>`; };
+  if (VD.doacao) { abrirDialogo(`<div class="dlg-corpo vd"><h2>Doação</h2>
+    <p class="peq muted" style="margin-top:-6px">Para peças que você deu de presente ou doou. Elas saem do estoque, mas não entram como venda no financeiro.</p>
+    <div class="linha-btns"><label class="campo"><span>Data</span><input type="date" data-vf="data" value="${esc(VD.data)}"></label>
+      <label class="campo" style="flex:1"><span>Para quem (opcional)</span><input type="text" data-vf="cliente" value="${esc(VD.cliente)}" placeholder="ex.: bazar da igreja"></label></div>
+    <h3 style="margin:14px 0 6px">Peças doadas</h3>
+    ${VD.itens.length ? VD.itens.map(linhaItem).join('') : '<p class="peq muted">Nenhuma peça ainda. Escolha abaixo.</p>'}
+    <div class="vd-add">
+      <select data-vk="cat"><option value="">Categoria…</option>${cats.map(x => `<option value="${x.id}" ${x.id === pk.cat ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}</select>
+      ${c ? `<select data-vk="lin"><option value="">${esc(c.rotuloLinha || 'Item')}…</option>${c.linhas.map(x => `<option value="${x.id}" ${x.id === pk.lin ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}</select>` : ''}
+      ${lin && !(cols.length === 1 && cols[0].nome === 'Única') ? `<select data-vk="col"><option value="">Cor…</option>${cols.map(x => `<option value="${x.id}" ${x.id === pk.col ? 'selected' : ''}>${esc(x.nome)} (${Q[chave(c.id, lin.id, x.id)] || 0})</option>`).join('')}</select>` : ''}
+      ${lin ? `<input type="text" inputmode="numeric" data-vk="q" value="${pk.q}" style="width:56px" aria-label="Quantidade"><button type="button" class="btn prim mini" data-vd="add">+ Adicionar</button>` : ''}
+    </div>
+    <div class="aviso lilas peq" style="margin-top:12px"><div><b>E o filamento?</b> Se essas peças já foram registradas em <b>Impressões → Registrar impressão</b>, o filamento já saiu do rolo: é só salvar aqui.
+      Se ainda não foram, registre a impressão primeiro (as peças entram e o filamento sai do rolo) e depois faça a doação.
+      Peça que não está no estoque: em <b>Impressões → Filamentos</b>, toque em <b>Usei…</b> no rolo da cor e coloque os gramas.</div></div>
+    <label class="campo"><span>Observação</span><input type="text" data-vf="obs" value="${esc(VD.obs)}" placeholder="opcional"></label></div>
+    <div class="dlg-pe"><button type="button" class="btn borda" data-vd="cancelar">Cancelar</button><button type="button" class="btn prim" data-vd="salvar">Salvar doação</button></div>`);
+    return; }
   const html = `<div class="dlg-corpo vd"><h2>${VD.id ? 'Editar venda' : 'Nova venda'}</h2>
     <div class="linha-btns"><label class="campo"><span>Data</span><input type="date" data-vf="data" value="${esc(VD.data)}"></label>
       <label class="campo" style="flex:1"><span>Cliente</span><input type="text" data-vf="cliente" value="${esc(VD.cliente)}" placeholder="nome do cliente (opcional)"></label></div>
@@ -1285,6 +1309,14 @@ async function vendaClique(e) {
   vendaRender();
 }
 function vendaSalvar() {
+  if (VD.doacao) {
+    if (!VD.data) return toast('Coloque a data');
+    if (!VD.itens.length) return toast('Escolha pelo menos uma peça');
+    const t = new Date(VD.data + 'T12:00').toISOString(), para = VD.cliente.trim(), obs = ['Doação' + (para ? ' — ' + para : ''), VD.obs.trim()].filter(Boolean).join(' · ');
+    const itens = VD.itens.map(x => ({ ...x })), n = itens.reduce((s, x) => s + x.q, 0), id = 'd' + uid();
+    acao('doação de ' + plural(n, 'peça', 'peças'), () => { for (const x of itens) S.movs.push({ id: uid(), t, k: x.k, d: -x.q, tipo: 'doacao', obs, doacao: id }); });
+    dlg.close(); VD = null; toast(`Doação registrada · ${plural(n, 'peça saiu', 'peças saíram')} do estoque`, true); return;
+  }
   const valor = round2(num(VD.valor));
   if (!VD.data) return toast('Coloque a data');
   if (!(valor > 0)) { toast('Coloque o valor total recebido'); const el = dlg.querySelector('[data-vf="valor"]'); if (el) el.focus(); return; }
@@ -1568,8 +1600,8 @@ function telaPainel(itens) {
     <div class="numero"><span class="muted peq">Itens cadastrados</span><b>${nfmt(itens.length)}</b></div>
     <div class="numero"><span class="muted peq">Vendidas (últimos 30 dias)</span><b>${nfmt(V.total)}</b></div>
     <div class="numero ${rolosAc.length ? 'baixo' : 'ok'}"><span class="muted peq">Rolos de filamento acabando</span><b>${nfmt(rolosAc.length)}</b></div>
-    <div class="numero"><span class="muted peq">Valor do estoque (a custo)</span><b>${fmtR(VE.custo)}</b>${VE.semPreco ? `<span class="peq muted">${plural(VE.semPreco, 'peça', 'peças')} sem ficha de preço</span>` : ''}</div>
-    <div class="numero ok"><span class="muted peq">Lucro estimado se vender tudo</span><b>${fmtR(VE.lucro)}</b><span class="peq muted">vendendo por ${fmtR(VE.venda)}${S.param.exemplo ? ' · parâmetros de exemplo' : ''}</span></div>
+    <div class="numero"><span class="muted peq">Valor do estoque (a custo)</span><b class="rs">${fmtR(VE.custo)}</b>${VE.semPreco ? `<span class="peq muted">${plural(VE.semPreco, 'peça', 'peças')} sem ficha de preço</span>` : ''}</div>
+    <div class="numero ok"><span class="muted peq">Lucro estimado se vender tudo</span><b class="rs">${fmtR(VE.lucro)}</b><span class="peq muted">vendendo por ${fmtR(VE.venda)}${S.param.exemplo ? ' · parâmetros de exemplo' : ''}</span></div>
   </div>`;
   if (V.top.length || rolosAc.length) {
     const sal = saldosRolos();
@@ -1606,7 +1638,7 @@ function telaPainel(itens) {
   }
   return h;
 }
-const rotuloTipo = t => ({ inicial: 'estoque inicial', ajuste: 'ajuste', contagem: 'contagem', entrada: 'entrada', saida: 'venda', perda: 'perda', producao: 'impressão', importacao: 'importação' }[t] || t);
+const rotuloTipo = t => ({ inicial: 'estoque inicial', ajuste: 'ajuste', contagem: 'contagem', entrada: 'entrada', saida: 'venda', perda: 'perda', producao: 'impressão', importacao: 'importação', doacao: 'doação' }[t] || t);
 
 /* ---------- ESTOQUE (grade) ---------- */
 function coresDisponiveis() {
@@ -2414,6 +2446,8 @@ function telaFilamentos() {
   if (arq.length) h += `<details class="cartao" style="margin-top:16px"><summary>Rolos arquivados (${arq.length})</summary><div class="rolos" style="margin-top:12px">${arq.map(r => cardRolo(r, sal[r.id] || 0)).join('')}</div></details>`;
   return h;
 }
+// tamanho do rolo fechado; rolos antigos (sem tam) mantêm a conta de antes (preço ÷ peso)
+function tamRolo(r) { return r.tam > 0 ? r.tam : (r.preco > 0 && r.precoKg > 0 ? Math.round(r.preco / r.precoKg * 1000) : (r.peso || 1000)); }
 function cardRolo(r, g) {
   const st = statusRolo(r, g), pct = Math.max(0, Math.min(100, g / (r.peso || 1000) * 100));
   const cor = st === 'zero' ? 'var(--zero)' : st === 'baixo' ? '#E0A800' : 'var(--verde)';
@@ -2443,7 +2477,7 @@ function formulario(titulo, corpo, botao = 'Salvar', aoAbrir) {
 }
 async function abrirRolo(id) {
   const r = id ? S.rolos.find(x => x.id === id) : null;
-  const v = r || { cor: '', material: 'PLA', marca: '', fab: '', peso: 1000, preco: '', aviso: null, hex: '#cccccc' };
+  const v = r || { cor: '', material: 'PLA', marca: '', fab: '', peso: 1000, tam: 1000, preco: '', aviso: null, hex: '#cccccc' };
   const lista = coresDoEstoque();
   const corpo = `<div class="linha-btns" style="align-items:end"><label class="campo" style="flex:1"><span>Cor (nome PSN, igual ao do estoque)</span><input type="text" name="cor" list="dlCores" value="${esc(v.cor)}" required placeholder="toque e escolha da lista"></label>
       <label class="campo"><span>Amostra</span><input type="color" name="hex" value="${esc(v.hex || '#cccccc')}"></label></div>
@@ -2454,8 +2488,11 @@ async function abrirRolo(id) {
     <p class="peq muted" style="margin-top:-4px">Use o <b>nome PSN</b> na cor (o mesmo das caixetas e letras) e o nome da embalagem em “Nome no fabricante”. Assim você sabe o que comprar quando acabar.</p>
     <div class="linha-btns"><label class="campo" style="flex:1"><span>Material</span><input type="text" name="material" list="dlMat" value="${esc(v.material)}"></label></div>
     <datalist id="dlMat">${['PLA', 'PLA Matte', 'PLA Silk', 'PETG', 'ABS', 'TPU'].map(m => `<option value="${m}">`).join('')}</datalist>
-    <div class="linha-btns"><label class="campo"><span>Filamento no rolo (g)</span><input type="text" inputmode="decimal" name="peso" value="${fmtIn(v.peso)}" style="width:120px"></label>
-      <label class="campo"><span>Preço pago (R$)</span><input type="text" inputmode="decimal" name="preco" value="${fmtIn(v.preco)}" placeholder="opcional" style="width:120px"></label>
+    <div class="linha-btns"><label class="campo"><span>Preço do rolo fechado (R$)</span><input type="text" inputmode="decimal" name="preco" value="${fmtIn(v.preco)}" placeholder="opcional" style="width:120px"></label>
+      <label class="campo"><span>Tamanho do rolo fechado (g)</span><input type="text" inputmode="decimal" name="tam" value="${fmtIn(tamRolo(v))}" style="width:120px"></label>
+      <label class="campo"><span>Filamento no rolo agora (g)</span><input type="text" inputmode="decimal" name="peso" value="${fmtIn(v.peso)}" style="width:120px"></label></div>
+    <p class="peq muted" style="margin-top:-4px">O preço por kg sai do <b>rolo fechado</b> (ex.: R$ 114 por 1000 g = R$ 114/kg), mesmo que o rolo já esteja pela metade. “Agora” é quanto ainda tem no carretel.</p>
+    <div class="linha-btns">
       <label class="campo"><span>Avisar com menos de (g)</span><input type="text" inputmode="decimal" name="aviso" value="${fmtIn(v.aviso)}" placeholder="${S.config.filAviso}" style="width:120px"></label></div>
     ${r ? `<p class="peq muted">Para corrigir quanto sobrou no rolo, use o botão “Pesei”.</p>` : `<label class="campo"><span>Quantos rolos iguais a este?</span><input type="text" inputmode="numeric" name="qtd" value="1" style="width:80px"></label>
       <p class="peq muted">Com o preço pago, o custo das peças usa o valor real deste rolo. Sem preço, uso o R$/kg geral.</p>
@@ -2464,11 +2501,11 @@ async function abrirRolo(id) {
     dlg.oninput = e => { if (e.target.name === 'cor') { const ac = lista.find(c => semAcento(c.nome) === semAcento(e.target.value.trim())); if (ac && ac.hex) f.hex.value = ac.hex.toLowerCase(); } };
   });
   if (!d) return;
-  const peso = num(d.peso), preco = num(d.preco), qtd = Math.max(1, Math.min(50, Math.round(num(d.qtd || 1))));
+  const peso = num(d.peso), preco = num(d.preco), tam = num(d.tam) > 0 ? num(d.tam) : 1000, qtd = Math.max(1, Math.min(50, Math.round(num(d.qtd || 1))));
   if (!d.cor.trim() || !(peso > 0)) return alerta('Faltou informação', 'Preencha a cor e quantos gramas de filamento vêm no rolo.');
   const igual = lista.find(c => semAcento(c.nome) === semAcento(d.cor.trim()));
-  const dados = { cor: igual ? igual.nome : d.cor.trim(), hex: d.hex, material: d.material.trim(), marca: d.marca.trim(), fab: (d.fab || '').trim(), peso, preco: preco > 0 ? preco : null,
-    precoKg: preco > 0 ? preco / peso * 1000 : null, aviso: String(d.aviso).trim() === '' ? null : num(d.aviso) };
+  const dados = { cor: igual ? igual.nome : d.cor.trim(), hex: d.hex, material: d.material.trim(), marca: d.marca.trim(), fab: (d.fab || '').trim(), peso, tam, preco: preco > 0 ? preco : null,
+    precoKg: preco > 0 ? preco / tam * 1000 : null, aviso: String(d.aviso).trim() === '' ? null : num(d.aviso) };
   if (r) {
     acao('editar rolo nº ' + r.num, () => {
       const novo = S.filmovs.find(f => f.rolo === r.id && f.tipo === 'novo');
@@ -2771,7 +2808,7 @@ function htmlOrcRes() {
   let h = '';
   if (!(num(o.hh) + num(o.mm) > 0)) h += `<div class="aviso amarelo peq">Sem o tempo de impressão a conta fica sem energia e desgaste da impressora. Coloque o tempo que o fatiador mostrou.</div>`;
   h += `<div class="numeros">
-    <div class="numero"><span class="muted peq">CUSTO PARA FAZER${x.n > 1 ? ` ${x.n} PEÇAS` : ''}</span><b>${fmtR(x.custo)}</b>${cada(x.custo)}</div>
+    <div class="numero"><span class="muted peq">CUSTO PARA FAZER${x.n > 1 ? ` ${x.n} PEÇAS` : ''}</span><b class="rs">${fmtR(x.custo)}</b>${cada(x.custo)}</div>
     <div class="numero zero"><span class="muted peq">NÃO COBRE MENOS QUE</span><b>${x.minTotal != null ? fmtR(x.minTotal) : '—'}</b>${cada(x.minTotal)}<span class="peq muted">margem mínima de ${pct(P.margemMin, 0)}</span></div>
     <div class="numero ok"><span class="muted peq">PREÇO SUGERIDO</span><b>${x.sugTotal != null ? fmtR(x.sugTotal) : '—'}</b>${cada(x.sugTotal)}<span class="peq muted">margem desejada de ${pct(P.margem, 0)}</span></div></div>`;
   if (x.cobro) {
@@ -3736,6 +3773,7 @@ document.addEventListener('click', async e => {
     case 'finMes': UI.finMes = +b.dataset.d === 0 ? mesDe(hojeISO()) : somaMes(UI.finMes || mesDe(hojeISO()), +b.dataset.d); gravarUI(); render(); break;
     case 'finIrMes': UI.finMes = b.dataset.m; gravarUI(); render(); break;
     case 'finFiltro': UI.finFiltro = b.dataset.v; gravarUI(); render(); break;
+    case 'doacaoNova': vendaAbrir(null, true); break;
     case 'finNovo': if (b.dataset.t === 'ent') vendaAbrir(null); else finAbrir(b.dataset.t, null, !!b.dataset.conta); break;
     case 'finEditar': { const l = S.finLanc.find(x => x.id === b.dataset.id); if (l && l.tipo === 'ent') vendaAbrir(l.id); else finAbrir(null, b.dataset.id); break; }
     case 'finPagar': { const l = S.finLanc.find(x => x.id === b.dataset.id); if (l) { acao('pagar ' + l.desc, () => { l.pago = true; l.pagoEm = hojeISO(); }); toast('Conta paga: ' + l.desc, true); } break; }

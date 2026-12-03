@@ -180,6 +180,9 @@ table.lista td{padding:8px;border-bottom:1px solid #f1ecf6;vertical-align:middle
 .lin-cad input[type=text]{flex:1;min-width:120px}
 .lin-cad input.num-p{flex:0 0 60px;width:60px;min-width:0;padding:9px 6px;text-align:center}
 .lin-tempos{flex-basis:100%;display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding-left:2px}
+.lin-partes{flex-basis:100%;background:#faf7fd;border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:6px}
+.lin-partes .parte{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.lin-partes select{max-width:200px}
 .grid-linhas{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:0 16px}
 input[type=color]{width:42px;height:38px;border:1.5px solid var(--borda);border-radius:8px;padding:2px;background:#fff}
 
@@ -1895,11 +1898,12 @@ function telaCadastros() {
     <button class="btn mini prim" data-a="novaLinha">+ Adicionar</button></div><div class="grid-linhas"${c.id === 'letras' ? '' : ' style="grid-template-columns:repeat(auto-fill,minmax(330px,1fr))"'}>`;
   for (const l of c.linhas) {
     h += `<div class="lin-cad" data-lin="${l.id}"><input type="text" value="${esc(l.nome)}" data-cad="linNome" aria-label="Nome">${c.id === 'letras' ? '' : `
-      <input type="text" inputmode="decimal" data-cad="linPeso" value="${fmtIn(l.peso)}" placeholder="g" title="Peso de 1 peça (g)" class="num-p"><span class="peq muted">g</span>
-`}
+      <input type="text" inputmode="decimal" data-cad="linPeso" value="${fmtIn(l.peso)}" placeholder="g" title="${temPartes(l) ? 'Soma das cores' : 'Peso de 1 peça (g)'}" class="num-p" ${temPartes(l) ? 'readonly' : ''}><span class="peq muted">g</span>`}
       <button class="btn mini perigo" data-a="excluirLin" data-id="${l.id}" title="Excluir">✕</button>${c.id === 'letras' ? '' : `
-      <div class="lin-tempos"><span class="peq muted">⏱ Impressão</span><input type="text" inputmode="decimal" data-cad="linTempo" value="${fmtIn(l.tempo)}" placeholder="min" title="Minutos de impressão de 1 peça" class="num-p"><span class="peq muted">min</span>
-      <span class="peq muted" style="margin-left:10px">✋ Acabamento</span><input type="text" inputmode="decimal" data-cad="linAcab" value="${fmtIn(l.acab)}" placeholder="min" title="Minutos de acabamento" class="num-p"><span class="peq muted">min</span></div>`}</div>`;
+      <div class="lin-tempos"><span class="peq muted">⏱ Impressão</span><input type="text" inputmode="decimal" data-cad="linTempo" value="${fmtIn(l.tempo)}" placeholder="min" title="${temPartes(l) ? 'Soma das cores' : 'Minutos de impressão de 1 peça'}" class="num-p" ${temPartes(l) ? 'readonly' : ''}><span class="peq muted">min</span>
+      <span class="peq muted" style="margin-left:10px">✋ Acabamento</span><input type="text" inputmode="decimal" data-cad="linAcab" value="${fmtIn(l.acab)}" placeholder="min" title="Minutos de acabamento" class="num-p"><span class="peq muted">min</span>
+      ${temPartes(l) ? '' : `<button class="btn mini borda" data-a="parSeparar" data-id="${l.id}" style="margin-left:auto" title="Para peças de mais de uma cor">🎨 Separar por cor</button>`}</div>
+      ${temPartes(l) ? htmlPartes(c, l) : ''}`}</div>`;
   }
   h += `</div>${c.linhas.length ? '' : '<p class="muted">Nenhum item ainda.</p>'}</div>`;
   return h;
@@ -2003,6 +2007,28 @@ const semAcento = s => String(s || '').toLowerCase().normalize('NFD').replace(/[
 const pesoPadrao = (c, l) => l.peso ?? c.peso ?? null;
 const acabPadrao = (c, l) => l.acab ?? c.acab ?? null;
 const tempoPadrao = (c, l) => l.tempo ?? c.tempo ?? null;
+/* Peças de várias cores: l.partes = [{ cor, g, min }]. cor '@1' = 1ª cor da peça, '@2' = 2ª cor (vêm da cor escolhida); senão, uma cor fixa (ex.: Branco) */
+const temPartes = l => !!l && Array.isArray(l.partes) && l.partes.length > 0;
+function nomesCoresItem(c, l) {
+  const cols = c.colunas.filter(co => ativo(c, l.id, co.id));
+  const b = [...new Set(cols.map(co => co.base || co.nome))], t = [...new Set(cols.map(co => co.letra || ''))];
+  return { c1: b.length === 1 && b[0] !== 'Única' ? b[0] : '', c2: t.length === 1 ? t[0] : '', tem2: cols.some(co => co.letra) };
+}
+function corDaParte(p, co) { if (p.cor === '@1') return co ? (co.base || co.nome) : ''; if (p.cor === '@2') return co ? (co.letra || '') : ''; return p.cor || ''; }
+function somarPartes(l) { if (!temPartes(l)) return; const g = l.partes.reduce((s, p) => s + num(p.g), 0), m = l.partes.reduce((s, p) => s + num(p.min), 0); l.peso = g > 0 ? Math.round(g * 100) / 100 : null; l.tempo = m > 0 ? Math.round(m * 100) / 100 : null; }
+function htmlPartes(c, l) {
+  const n = nomesCoresItem(c, l);
+  const ops = sel => `<option value="" ${!sel ? 'selected' : ''}>— escolha a cor —</option><option value="@1" ${sel === '@1' ? 'selected' : ''}>${n.c1 ? esc(n.c1) + ' (1ª cor)' : '1ª cor da peça'}</option>` +
+    (n.tem2 ? `<option value="@2" ${sel === '@2' ? 'selected' : ''}>${n.c2 ? esc(n.c2) + ' (2ª cor)' : '2ª cor da peça'}</option>` : '') +
+    `<option disabled>── cor fixa ──</option>` + coresDoEstoque().map(x => `<option ${x.nome === sel ? 'selected' : ''}>${esc(x.nome)}</option>`).join('');
+  return `<div class="lin-partes"><span class="peq"><b>🎨 Cores desta peça</b> <span class="muted">(gramas e minutos de 1 peça em cada cor)</span></span>` +
+    l.partes.map((p, i) => `<div class="parte" data-pi="${i}"><select data-cad="parCor">${ops(p.cor)}</select>
+      <input type="text" inputmode="decimal" data-cad="parG" value="${fmtIn(p.g)}" placeholder="g" class="num-p"><span class="peq muted">g</span>
+      <input type="text" inputmode="decimal" data-cad="parMin" value="${fmtIn(p.min)}" placeholder="min" class="num-p"><span class="peq muted">min</span>
+      <button class="btn mini borda" data-a="parRem" data-id="${l.id}" data-pi="${i}" title="Tirar esta cor">✕</button></div>`).join('') +
+    `<div class="parte"><button class="btn mini borda" data-a="parAdd" data-id="${l.id}">+ Outra cor</button>
+      <span class="peq muted">Total: <b>${fmtN(l.peso || 0, 2)} g</b> · <b>${fmtN(l.tempo || 0, 0)} min</b></span></div></div>`;
+}
 
 /* Garante que dados antigos tenham tudo o que a Fase 2 usa */
 function normalizar(st) {
@@ -2060,7 +2086,46 @@ function sugerirRolo(co) {
 
 /* ---------- editor de linhas (usado em Movimentos e na Mesa) ---------- */
 const novaLinha = () => ({ cat: UI.ultCat || 'letras', lin: '', col: '', q: '1', peso: '', tempo: '', acab: '' });
-const novaMesa = () => ({ linhas: [novaLinha()], rolos: [{ rolo: '', g: '' }], h: '', min: '', dia: '', obs: '' });
+const novaMesa = () => ({ linhas: [novaLinha()], rolos: [{ rolo: '', g: '' }], h: '', min: '', dia: '', obs: '', rolosAuto: true });
+function roloDaCor(nome) {   // rolo aberto daquela cor (o que tem menos, para gastar primeiro)
+  const sal = saldosRolos(), alvo = semAcento(nome);
+  const c = S.rolos.filter(r => !r.arquivado && (sal[r.id] || 0) > 0 && (semAcento(r.cor) === alvo || semAcento(r.fab) === alvo)).sort((a, b) => sal[a.id] - sal[b.id]);
+  return c[0] ? c[0].id : '';
+}
+/* gramas de cada cor que a mesa precisa (pelas cores cadastradas). null se faltar informação */
+function gramasPorCor(m) {
+  const need = new Map(); let alguma = false;
+  for (const ln of m.linhas) {
+    if (!ln.lin) continue;
+    const c = cat(ln.cat), l = c && c.linhas.find(x => x.id === ln.lin), co = l && c.colunas.find(x => x.id === ln.col), q = Math.round(num(ln.q));
+    if (!co || !(q > 0)) return null;
+    const add = (nome, g) => { if (!nome || nome === 'Única' || !(g > 0)) return false; const k = semAcento(nome), a = need.get(k); need.set(k, { nome: a ? a.nome : nome, g: (a ? a.g : 0) + g * q }); return true; };
+    if (temPartes(l)) { for (const p of l.partes) if (num(p.g) > 0 && !add(corDaParte(p, co), num(p.g))) return null; alguma = true; }
+    else { const pg = String(ln.peso ?? '').trim() === '' ? num(pesoPadrao(c, l)) : num(ln.peso); if (co.letra || !(pg > 0) || !add(co.base || co.nome, pg)) return null; }
+  }
+  return alguma ? [...need.values()] : null;   // só preenche sozinho quando tem peça separada por cor
+}
+function autoRolosMesa() {
+  const m = UI.mesa; if (!m) return false;
+  if (m.rolosAuto == null) m.rolosAuto = m.rolos.every(r => !r.rolo && !num(r.g));
+  if (!m.rolosAuto) return false;
+  const cores = gramasPorCor(m);
+  const novo = cores ? cores.map(x => ({ rolo: (m.roloCor || {})[semAcento(x.nome)] || roloDaCor(x.nome), g: fmtIn(Math.round(x.g * 100) / 100), cor: x.nome })) : (m.rolosDasCores ? [{ rolo: '', g: '' }] : null);
+  if (!novo) return false;
+  m.rolos = novo; m.rolosDasCores = !!cores;
+  const el = document.getElementById('mesaRolos'); if (el) el.innerHTML = htmlRolosMesa();
+  return true;
+}
+function htmlRolosMesa() {
+  const m = UI.mesa;
+  return m.rolos.map((r, i) => `<div class="ed-linha">
+      <label class="mini-campo">${r.cor && m.rolosDasCores ? `Rolo de ${esc(r.cor)}` : 'Rolo'}<select data-mr="${i}" data-c="rolo">${opcoesRolos(r.rolo)}</select></label>
+      <label class="mini-campo">Gramas usados<input type="text" inputmode="decimal" data-mr="${i}" data-c="g" value="${esc(r.g)}" placeholder="${m.rolos.length === 1 ? 'auto' : 'g'}" style="width:90px"></label>
+      ${m.rolos.length > 1 ? `<button class="btn mini borda" data-a="mesaRoloRem" data-i="${i}">✕</button>` : ''}</div>`).join('') +
+    (m.rolosAuto && m.rolosDasCores ? `<p class="peq" style="color:var(--ok);margin:6px 0 0">🎨 Preenchido pelas cores cadastradas nas peças (sem a purga). Pode trocar o rolo à vontade; se mudar os gramas, eu paro de preencher.</p>`
+      : (!m.rolosAuto && gramasPorCor(m) ? `<button class="btn mini borda" data-a="mesaRolosCores" style="margin-top:6px">🎨 Preencher pelas cores das peças</button>` : '')) +
+    (m.rolos.some(r => !r.rolo && num(r.g) > 0) ? `<p class="peq aviso amarelo" style="margin-top:6px">Não achei rolo aberto de alguma cor: escolha o rolo (ou deixe sem, e esse filamento não sai de nenhum rolo).</p>` : '');
+}
 const novoMov = () => ({ tipo: 'saida', dia: '', linhas: [novaLinha()], obs: '', palavra: '', palCol: '' });
 const formDe = f => f === 'mesa' ? UI.mesa : UI.mov;
 
@@ -2241,7 +2306,8 @@ function calcMesa(m) {
     if (!co) { out.erros.push(`Escolha a cor de ${l ? l.nome : 'uma peça'}.`); continue; }
     const q = Math.round(num(ln.q));
     if (!(q > 0)) { out.erros.push(`${nomeItem(c, l, co)}: quantidade inválida.`); continue; }
-    out.linhas.push({ c, l, co, k: chave(c.id, l.id, co.id), q, peso: num(ln.peso), tempo: num(ln.tempo), acab: num(ln.acab), temAcab: String(ln.acab).trim() !== '' });
+    const vazio = v => String(v ?? '').trim() === '';
+    out.linhas.push({ c, l, co, k: chave(c.id, l.id, co.id), q, peso: vazio(ln.peso) ? num(pesoPadrao(c, l)) : num(ln.peso), tempo: vazio(ln.tempo) ? num(tempoPadrao(c, l)) : num(ln.tempo), acab: num(ln.acab), temAcab: String(ln.acab).trim() !== '' });
   }
   out.pecas = out.linhas.reduce((s, x) => s + x.q, 0);
   out.pesoPecas = out.linhas.reduce((s, x) => s + x.peso * x.q, 0);
@@ -2285,6 +2351,7 @@ function calcMesa(m) {
   return out;
 }
 function telaImpressao() {
+  autoRolosMesa();
   const m = UI.mesa, temRolos = S.rolos.some(r => !r.arquivado);
   let h = m.editando ? `<div class="aviso amarelo"><div>✎ <b>Editando a impressão nº ${(S.impressoes.find(x => x.id === m.editando) || {}).num || ''}</b>. Corrija as peças, o filamento (use “+ Outro rolo” para outra cor) ou o tempo e toque em <b>Salvar alterações</b>.</div></div>` : '';
   h += `<div class="aviso lilas"><div><b>Mesa de impressão:</b> coloque tudo o que foi junto na mesma impressão. O filamento e o tempo da mesa
@@ -2296,10 +2363,7 @@ function telaImpressao() {
     <p class="peq muted">O peso, o tempo de impressão e o acabamento de 1 peça ficam guardados: na próxima vez já aparecem preenchidos. Também dá para colocar em <b>Estoque › Cadastros</b>.</p></div>`;
   h += `<div class="cartao"><h2>2. Filamento e tempo (do fatiador)</h2>
     ${temRolos ? '' : `<p class="peq aviso amarelo">Você ainda não cadastrou rolos. Dá para calcular o custo assim mesmo; para o sistema descontar do rolo, cadastre-os na aba <a href="#" data-a="vista" data-v="filamentos">Filamentos</a>.</p>`}
-    ${m.rolos.map((r, i) => `<div class="ed-linha">
-      <label class="mini-campo">Rolo<select data-mr="${i}" data-c="rolo">${opcoesRolos(r.rolo)}</select></label>
-      <label class="mini-campo">Gramas usados<input type="text" inputmode="decimal" data-mr="${i}" data-c="g" value="${esc(r.g)}" placeholder="${m.rolos.length === 1 ? 'auto' : 'g'}" style="width:90px"></label>
-      ${m.rolos.length > 1 ? `<button class="btn mini borda" data-a="mesaRoloRem" data-i="${i}">✕</button>` : ''}</div>`).join('')}
+    <div id="mesaRolos">${htmlRolosMesa()}</div>
     <div class="linha-btns" style="margin-top:8px"><button class="btn mini borda" data-a="mesaRoloAdd">+ Outro rolo (outra cor)</button></div>
     <p class="peq muted">Use o total de filamento da mesa <b>com a purga</b>. Com um rolo só, se deixar em branco, uso a soma do peso das peças. <b>Tempo em branco</b> = soma de Qtd × “Impressão de 1” de cada peça.</p>
     <div class="linha-btns" style="align-items:end;margin-top:10px">
@@ -2394,9 +2458,9 @@ async function registrarImpressao(m, rapido) {
     for (const x of r.linhas) {
       S.movs.push({ id: uid(), t, k: x.k, d: x.q, tipo: 'producao', obs, imp: id });
       const dono = x.c.id === 'letras' && x.l.peso == null ? x.c : x.l; // nas letras o peso vale para todas
-      if (x.peso > 0) dono.peso = x.peso;
+      if (x.peso > 0 && !temPartes(x.l)) dono.peso = x.peso;
       if (x.temAcab) (x.c.id === 'letras' && x.l.acab == null ? x.c : x.l).acab = x.acab;
-      if (x.tempo > 0) (x.c.id === 'letras' && x.l.tempo == null ? x.c : x.l).tempo = x.tempo;
+      if (x.tempo > 0 && !temPartes(x.l)) (x.c.id === 'letras' && x.l.tempo == null ? x.c : x.l).tempo = x.tempo;
       if (temCusto) S.custos[x.k] = { v: x.custo, t, imp: id };
     }
     for (const ro of tirar) S.filmovs.push({ id: uid(), t, rolo: ro.rolo, g: -ro.g, tipo: 'impressao', obs, imp: id });
@@ -2416,7 +2480,7 @@ function editarImpressao(id) {
   const linhas = i.linhas.map(x => { const a = acharPorChave(x.k); return a ? { cat: a.c.id, lin: a.l.id, col: a.co.id, q: String(x.q), peso: x.peso ? fmtIn(x.peso) : '', tempo: x.tempo ? fmtIn(x.tempo) : '', acab: x.acab ? fmtIn(x.acab) : '' } : null; }).filter(Boolean);
   const hh = Math.floor(i.h || 0), mm = Math.round(((i.h || 0) - hh) * 60);
   UI.mesa = { linhas: linhas.length ? linhas : [novaLinha()], rolos: (i.rolos || []).length ? i.rolos.map(x => ({ rolo: x.rolo, g: fmtIn(x.g) })) : [{ rolo: '', g: '' }],
-    h: i.h ? String(hh) : '', min: i.h ? String(mm) : '', dia: (i.t || '').slice(0, 10), obs: i.obs || '', editando: i.id };
+    h: i.h ? String(hh) : '', min: i.h ? String(mm) : '', dia: (i.t || '').slice(0, 10), obs: i.obs || '', editando: i.id, rolosAuto: false };
   UI.vista = 'impressao'; gravarUI(); render(); window.scrollTo(0, 0);
   toast('Corrija o que precisar e toque em “Salvar alterações”');
 }
@@ -2683,8 +2747,9 @@ document.addEventListener('click', async e => {
     case 'excluirMov': excluirMov(b.dataset.id); break;
     case 'histMais': UI.h.n += 200; gravarUI(); render(); break;
     case 'histLimpar': UI.h = { busca: '', tipo: '', cat: '', de: '', ate: '', n: 100 }; gravarUI(); render(); break;
-    case 'mesaRoloAdd': UI.mesa.rolos.push({ rolo: '', g: '' }); gravarUI(); render(); break;
-    case 'mesaRoloRem': UI.mesa.rolos.splice(+b.dataset.i, 1); if (!UI.mesa.rolos.length) UI.mesa.rolos.push({ rolo: '', g: '' }); gravarUI(); render(); break;
+    case 'mesaRoloAdd': UI.mesa.rolosAuto = false; UI.mesa.rolos.push({ rolo: '', g: '' }); gravarUI(); render(); break;
+    case 'mesaRolosCores': UI.mesa.rolosAuto = true; autoRolosMesa(); gravarUI(); render(); break;
+    case 'mesaRoloRem': UI.mesa.rolosAuto = false; UI.mesa.rolos.splice(+b.dataset.i, 1); if (!UI.mesa.rolos.length) UI.mesa.rolos.push({ rolo: '', g: '' }); gravarUI(); render(); break;
     case 'mesaRegistrar': if (await registrarImpressao(UI.mesa)) { UI.mesa = novaMesa(); gravarUI(); render(); } break;
     case 'mesaCancelarEd': UI.mesa = novaMesa(); gravarUI(); render(); break;
     case 'impEditar': editarImpressao(b.dataset.id); break;
@@ -2702,10 +2767,11 @@ document.addEventListener('input', e => {
   const t = e.target;
   if (t.dataset.ed && t.tagName === 'INPUT') {
     const ln = formDe(t.dataset.ed).linhas[+t.dataset.i]; if (ln) ln[t.dataset.c] = t.value;
+    if (t.dataset.ed === 'mesa') autoRolosMesa();
     gravarUI(); if (t.dataset.ed === 'mesa') atualizarMesaRes(); return;
   }
   if (t.dataset.pw) { formDe(t.dataset.pw).palavra = t.value; gravarUI(); return; }
-  if (t.dataset.mr && t.tagName === 'INPUT') { UI.mesa.rolos[+t.dataset.mr].g = t.value; gravarUI(); atualizarMesaRes(); return; }
+  if (t.dataset.mr && t.tagName === 'INPUT') { UI.mesa.rolos[+t.dataset.mr].g = t.value; UI.mesa.rolosAuto = false; gravarUI(); atualizarMesaRes(); return; }
   if (t.dataset.mf && t.type !== 'date') { UI.mesa[t.dataset.mf] = t.value; gravarUI(); atualizarMesaRes(); return; }
   if (t.dataset.mv === 'obs') { UI.mov.obs = t.value; gravarUI(); return; }
   if (t.dataset.h === 'busca') { UI.h.busca = t.value; UI.h.n = 100; gravarUI(); render(); }
@@ -2714,7 +2780,11 @@ document.addEventListener('change', e => {
   const t = e.target;
   if (t.dataset.ed && t.tagName === 'SELECT') { mudarLinha(t); render(); if (t.dataset.ed === 'mesa') atualizarMesaRes(); return; }
   if (t.dataset.pwc) { formDe(t.dataset.pwc).palCol = t.value; gravarUI(); return; }
-  if (t.dataset.mr && t.tagName === 'SELECT') { UI.mesa.rolos[+t.dataset.mr].rolo = t.value; gravarUI(); render(); return; }
+  if (t.dataset.mr && t.tagName === 'SELECT') {
+    const m = UI.mesa, r = m.rolos[+t.dataset.mr]; r.rolo = t.value;
+    if (m.rolosAuto && m.rolosDasCores && r.cor) (m.roloCor = m.roloCor || {})[semAcento(r.cor)] = t.value;   // guarda o rolo escolhido para essa cor e continua preenchendo
+    else m.rolosAuto = false;
+    gravarUI(); render(); return; }
   if (t.dataset.mf === 'dia') { UI.mesa.dia = t.value; gravarUI(); return; }
   if (t.dataset.mv === 'dia') { UI.mov.dia = t.value; gravarUI(); return; }
   if (t.dataset.h && t.dataset.h !== 'busca') { UI.h[t.dataset.h] = t.value; UI.h.n = 100; gravarUI(); render(); return; }
@@ -4011,6 +4081,16 @@ document.addEventListener('click', async e => {
       acao('novo item ' + n, () => { const l = { id: 'l' + uid(), nome: n }; c.linhas.push(l); if (!c.todas && c.colunas.length === 1) S.itens[chave(c.id, l.id, c.colunas[0].id)] = { ativo: true }; });
       setTimeout(() => $('#novaLinha') && $('#novaLinha').focus(), 0); break; }
     case 'addNumeros': { const c = cat('letras'); acao('adicionar números 0–9', () => { for (const d of '0123456789') if (!c.linhas.some(l => l.nome === d)) c.linhas.push({ id: 'L' + d, nome: d }); }); toast('Números adicionados (começam com 0 peças)', true); break; }
+    case 'parSeparar': { const c = cat(UI.cadCat), l = c.linhas.find(x => x.id === b.dataset.id); if (!l) break;
+      const n = nomesCoresItem(c, l);
+      acao('separar ' + l.nome + ' por cor', () => { l.partes = [{ cor: '@1', g: l.peso ?? null, min: l.tempo ?? null }, { cor: n.tem2 ? '@2' : '', g: null, min: null }]; somarPartes(l); });
+      toast('Coloque os gramas e minutos de cada cor (o fatiador mostra por cor).'); break; }
+    case 'parAdd': { const c = cat(UI.cadCat), l = c.linhas.find(x => x.id === b.dataset.id); if (!l) break;
+      acao('outra cor em ' + l.nome, () => { l.partes.push({ cor: '', g: null, min: null }); }); break; }
+    case 'parRem': { const c = cat(UI.cadCat), l = c.linhas.find(x => x.id === b.dataset.id); if (!temPartes(l)) break;
+      const p = l.partes[+b.dataset.pi];
+      if ((num(p.g) || num(p.min)) && !await confirmar('Tirar esta cor?', `Os gramas e minutos dessa cor de <b>${esc(l.nome)}</b> serão apagados.`, 'Tirar', true)) break;
+      acao('tirar cor de ' + l.nome, () => { l.partes.splice(+b.dataset.pi, 1); if (!l.partes.length) delete l.partes; else somarPartes(l); }); break; }
     case 'excluirLin': { const c = cat(UI.cadCat), l = c.linhas.find(x => x.id === b.dataset.id);
       const tot = c.colunas.reduce((s, co) => s + (ativo(c, l.id, co.id) ? (Q[chave(c.id, l.id, co.id)] || 0) : 0), 0);
       if (await confirmar('Excluir item?', `<b>${esc(l.nome)}</b> vai sair de ${esc(c.nome)}${tot ? ` (tem <b>${tot}</b> peças em estoque)` : ''}. O histórico fica guardado.`, 'Excluir', true))
@@ -4059,6 +4139,9 @@ document.addEventListener('change', async e => {
     if (t.dataset.cad === 'linNome' && v && l) acao('renomear ' + l.nome, () => { l.nome = v; });
     const nv = v === '' ? null : Math.max(0, num(v));
     if (t.dataset.cad === 'linPeso' && l) acao('peso de ' + l.nome, () => { l.peso = nv; });
+    const pi = t.closest('[data-pi]') ? +t.closest('[data-pi]').dataset.pi : -1, par = temPartes(l) ? l.partes[pi] : null;
+    if (par && t.dataset.cad === 'parCor') acao('cor de ' + l.nome, () => { par.cor = v; });
+    if (par && (t.dataset.cad === 'parG' || t.dataset.cad === 'parMin')) acao((t.dataset.cad === 'parG' ? 'gramas' : 'minutos') + ' de ' + l.nome, () => { par[t.dataset.cad === 'parG' ? 'g' : 'min'] = nv; somarPartes(l); });
     if (t.dataset.cad === 'linTempo' && l) acao('tempo de impressão de ' + l.nome, () => { l.tempo = nv; });
     if (t.dataset.cad === 'linAcab' && l) acao('acabamento de ' + l.nome, () => { l.acab = nv; });
     if (t.dataset.cad === 'catPeso') acao('peso das letras', () => { c.peso = nv; });
@@ -4133,4 +4216,4 @@ iniciarNuvem();
 </body>
 </html>
 
-<!-- tempos na linha de baixo -->
+<!-- cores por peça -->

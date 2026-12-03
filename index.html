@@ -1243,6 +1243,9 @@ const qtdNaVenda = k => VD.itens.filter(x => x.k === k).reduce((s, x) => s + x.q
 const qtdOriginal = k => { if (!VD.id) return 0; const l = S.finLanc.find(x => x.id === VD.id); return l && l.itens ? l.itens.filter(x => x.k === k).reduce((s, x) => s + x.q, 0) : 0; };
 function vendaRender() {
   if (!VD) return;
+  // guarda onde a tela estava, para não voltar ao começo a cada toque
+  const sc = dlg.open && dlg.querySelector('.dlg-corpo') ? dlg.querySelector('.dlg-corpo').scrollTop : 0, scD = dlg.open ? dlg.scrollTop : 0;
+  const voltar = () => { const corpo = dlg.querySelector('.dlg-corpo'); if (corpo) corpo.scrollTop = sc; dlg.scrollTop = scD; };
   const cats = S.categorias.filter(c => c.linhas.length);
   const pk = VD.pk, c = cats.find(x => x.id === pk.cat);
   const lin = c && c.linhas.find(x => x.id === pk.lin);
@@ -1277,7 +1280,7 @@ function vendaRender() {
       Peça que não está no estoque: em <b>Impressões → Filamentos</b>, toque em <b>Usei…</b> no rolo da cor e coloque os gramas.</div></div>
     <label class="campo"><span>Observação</span><input type="text" data-vf="obs" value="${esc(VD.obs)}" placeholder="opcional"></label></div>
     <div class="dlg-pe"><button type="button" class="btn borda" data-vd="cancelar">Cancelar</button><button type="button" class="btn prim" data-vd="salvar">Salvar doação</button></div>`);
-    return; }
+    voltar(); return; }
   const html = `<div class="dlg-corpo vd"><h2>${VD.id ? 'Editar venda' : 'Nova venda'}</h2>
     <div class="linha-btns"><label class="campo"><span>Data</span><input type="date" data-vf="data" value="${esc(VD.data)}"></label>
       <label class="campo" style="flex:1"><span>Cliente</span><input type="text" data-vf="cliente" value="${esc(VD.cliente)}" placeholder="nome do cliente (opcional)"></label></div>
@@ -1308,9 +1311,8 @@ function vendaRender() {
     <label class="campo"><span>Observação</span><input type="text" data-vf="obs" value="${esc(VD.obs)}" placeholder="opcional"></label>
     </div>
     <div class="dlg-pe">${VD.id ? '<button type="button" class="btn perigo" data-vd="excluir" style="margin-right:auto">Excluir venda</button>' : ''}<button type="button" class="btn borda" data-vd="cancelar">Cancelar</button><button type="button" class="btn prim" data-vd="salvar">Salvar venda</button></div>`;
-  const sc = dlg.querySelector('.dlg-corpo') ? dlg.querySelector('.dlg-corpo').scrollTop : 0;
   abrirDialogo(html);
-  const corpo = dlg.querySelector('.dlg-corpo'); if (corpo) corpo.scrollTop = sc;
+  voltar();
 }
 function vendaDigitou(e, mudou) {
   if (!VD) return;
@@ -4228,4 +4230,4 @@ iniciarNuvem();
 </body>
 </html>
 
-<!-- cor do switch na venda -->
+<!-- doação sem voltar ao começo -->

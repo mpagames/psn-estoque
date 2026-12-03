@@ -1160,7 +1160,7 @@ async function finAbrir(tipo, id, comoConta, pre) {
       <label class="campo" style="flex:1"><span>${ent ? 'Forma de pagamento' : 'Pago com'}</span><input type="text" name="forma" list="dlFinFormas" value="${esc(v.forma || '')}"></label></div>
     <datalist id="dlFinCats">${cats.map(c => `<option value="${esc(c)}">`).join('')}</datalist><datalist id="dlFinFormas">${FIN_FORMAS.map(c => `<option value="${esc(c)}">`).join('')}</datalist>
     ${ent ? '' : `<label class="campo" style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" name="aberta" ${v.pago ? '' : 'checked'} style="width:auto"><span style="margin:0">Ainda não paguei (vai para <b>Contas a pagar</b>)</span></label>
-      ${l ? '' : `<div class="cartao" style="background:#faf7fd;box-shadow:none;padding:12px;margin:4px 0 0"><b>Parcelado?</b>
+      ${l && l.parc ? `<p class="peq muted">Esta é a parcela ${esc(l.parc)}. Mudanças aqui valem só para ela.</p>` : `<div class="cartao" style="background:#faf7fd;box-shadow:none;padding:12px;margin:4px 0 0"><b>Parcelado?</b>${l ? ' <span class="peq muted">(se colocar mais de 1 vez, este gasto vira as parcelas)</span>' : ''}
         <div class="linha-btns" style="align-items:end;margin-top:6px">
           <label class="campo"><span>Quantas vezes</span><input type="text" inputmode="numeric" name="parcelas" value="1" style="width:80px"></label>
           <label class="campo"><span>A cada quantos dias</span><input type="text" inputmode="numeric" name="intervalo" value="30" style="width:90px"></label>
@@ -1181,7 +1181,17 @@ async function finAbrir(tipo, id, comoConta, pre) {
   if (!(valor > 0) || !d.desc.trim() || !d.data) return alerta('Faltou informação', 'Preencha a data, a descrição e o valor.');
   const base = { tipo, data: d.data, desc: d.desc.trim(), valor, cat: (d.cat || '').trim(), forma: (d.forma || '').trim(), grupo: ent ? null : d.grupo };
   const aberta = !ent && !!d.aberta;
-  if (l) {
+  const nEd = l && !ent && !l.parc ? Math.max(1, Math.min(120, Math.round(num(d.parcelas || 1)))) : 1;
+  if (l && nEd > 1) {   // gasto à vista que virou parcelado: troca por n parcelas
+    const iv = Math.max(1, Math.round(num(d.intervalo || 30) || 30)), datas = datasParcelas(d.data, nEd, iv);
+    if (d.valorTipo === 'total') base.valor = round2(valor / nEd);
+    acao('parcelar ' + base.desc, () => {
+      S.finLanc = S.finLanc.filter(x => x !== l);
+      for (let i = 0; i < nEd; i++) S.finLanc.push(Object.assign({ id: 'l' + uid() }, base, { data: datas[i], parc: (i + 1) + '/' + nEd,
+        pago: !aberta && i === 0, pagoEm: !aberta && i === 0 ? (l.pagoEm || hojeISO()) : null }));
+    });
+    toast(nEd + ' parcelas registradas', true);
+  } else if (l) {
     acao('editar lançamento', () => { Object.assign(l, base, { pago: !aberta, pagoEm: aberta ? null : (l.pagoEm || (ent ? null : hojeISO())) }); });
   } else {
     const n = ent ? 1 : Math.max(1, Math.min(120, Math.round(num(d.parcelas || 1))));
@@ -2692,7 +2702,11 @@ async function abrirRolo(id) {
       <label class="campo"><span>Avisar com menos de (g)</span><input type="text" inputmode="decimal" name="aviso" value="${fmtIn(v.aviso)}" placeholder="${S.config.filAviso}" style="width:120px"></label></div>
     ${r ? `<p class="peq muted">Para corrigir quanto sobrou no rolo, use o botão “Pesei”.</p>` : `<label class="campo"><span>Quantos rolos iguais a este?</span><input type="text" inputmode="numeric" name="qtd" value="1" style="width:80px"></label>
       <p class="peq muted">Com o preço pago, o custo das peças usa o valor real deste rolo. Sem preço, uso o R$/kg geral.</p>
-      <label class="campo" style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" name="fin" checked style="width:auto"><span style="margin:0">Lançar a compra no <b>Financeiro</b> (como gasto com filamento)</span></label>`}`;
+      <label class="campo" style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" name="fin" checked style="width:auto"><span style="margin:0">Lançar a compra no <b>Financeiro</b> (como gasto com filamento)</span></label>
+      <div class="linha-btns" style="align-items:end;margin-top:-4px">
+        <label class="campo"><span>Pago com</span><select name="forma">${FIN_FORMAS.map(x => `<option ${x === 'Pix' ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></label>
+        <label class="campo"><span>Parcelas</span><input type="text" inputmode="numeric" name="parcelas" value="1" style="width:70px"></label></div>
+      <p class="peq muted" style="margin-top:-4px">Parcelado: divido o valor total pelas parcelas; a 1ª fica hoje e as outras vão para <b>Contas a pagar</b>, uma por mês.</p>`}`;
   const d = await formulario(r ? 'Editar rolo nº ' + r.num : 'Novo rolo', corpo, r ? 'Salvar' : 'Cadastrar', f => {
     dlg.oninput = e => {
       if (e.target.name === 'cor') { const ac = lista.find(c => semAcento(c.nome) === semAcento(e.target.value.trim())); if (ac && ac.hex) f.hex.value = ac.hex.toLowerCase(); }
@@ -2726,8 +2740,11 @@ async function abrirRolo(id) {
     const salAnt = saldosRolos(), vazios = S.rolos.filter(x => !x.arquivado && chaveFil(x) === chaveFil(dados) && (salAnt[x.id] || 0) <= 0);
     acao(plural(qtd, 'rolo novo', 'rolos novos'), () => {
       for (const x of vazios) x.arquivado = true;
-      if (d.fin && preco > 0) S.finLanc.push({ id: 'l' + uid(), tipo: 'sai', data: hojeISO(), desc: plural(qtd, 'rolo', 'rolos') + ' ' + [dados.material, dados.cor, dados.marca].filter(Boolean).join(' '),
-        valor: round2(preco * qtd), grupo: 'producao', cat: 'Filamento', forma: '', pago: true, pagoEm: hojeISO() });
+      if (d.fin && preco > 0) {
+        const np = Math.max(1, Math.min(48, Math.round(num(d.parcelas) || 1))), datas = datasParcelas(hojeISO(), np, 30), tot = round2(preco * qtd);
+        for (let i = 0; i < np; i++) S.finLanc.push({ id: 'l' + uid(), tipo: 'sai', data: datas[i], desc: plural(qtd, 'rolo', 'rolos') + ' ' + [dados.material, dados.cor, dados.marca].filter(Boolean).join(' '),
+          valor: np > 1 ? round2(tot / np) : tot, grupo: 'producao', cat: 'Filamento', forma: d.forma || '', parc: np > 1 ? (i + 1) + '/' + np : null, pago: i === 0, pagoEm: i === 0 ? hojeISO() : null });
+      }
       for (let i = 0; i < qtd; i++) {
         const id = 'r' + uid(), n = S.rolos.reduce((a, b) => Math.max(a, b.num), 0) + 1;
         S.rolos.push(Object.assign({ id, num: n, criado: t, arquivado: false }, dados));
@@ -4282,4 +4299,4 @@ iniciarNuvem();
 </body>
 </html>
 
-<!-- urgente/depois + caixinha de categoria -->
+<!-- pagamento e parcelas no rolo -->

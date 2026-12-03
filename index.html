@@ -874,6 +874,7 @@ const secaoAtual = () => SECOES_APP.find(x => x.vistas.some(v => v[0] === vistaA
 
 function render() {
   if (UI.vista === 'movimentos') UI.vista = 'estoque';   // a aba Movimentos saiu (o histórico fica em cada item)
+  ordenarABC(S);
   calcular();
   const itens = todosItens();
   const nImp = itens.filter(i => i.st === 'zero' || i.st === 'baixo').length;
@@ -2013,7 +2014,15 @@ function normalizar(st) {
   st.finFixas = st.finFixas || [];
   st.compras = st.compras || [];
   st.config.filAviso = st.config.filAviso ?? 150;
+  ordenarABC(st);
   return st;
+}
+/* tudo em ordem alfabética: categorias, peças e cores ("Lisa 6" vem antes de "Lisa 10"; "Única" fica primeiro) */
+const abc = (a, b) => (a.nome === 'Única') - (b.nome === 'Única') || String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR', { numeric: true, sensitivity: 'base' });
+function ordenarABC(st) {
+  if (!st || !Array.isArray(st.categorias)) return;
+  st.categorias.sort(abc);
+  for (const c of st.categorias) { if (Array.isArray(c.linhas)) c.linhas.sort(abc); if (Array.isArray(c.colunas)) c.colunas.sort(abc); }
 }
 
 /* ---------- filamento ---------- */

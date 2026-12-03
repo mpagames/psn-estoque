@@ -1102,7 +1102,7 @@ function finLancamentos() {
         <td class="r-esconde peq">Doação<br><span class="muted">não entra no lucro</span></td>
         <td style="text-align:right;font-weight:800;white-space:nowrap;color:#9C4F91">${fmtR(d.custo)}${d.semCusto ? `<br><span class="peq muted" style="font-weight:400">${plural(d.semCusto, 'peça', 'peças')} sem custo</span>` : ''}</td>
         <td class="r-esconde"><span class="tag" style="background:#F3E1F0;color:#9C4F91">doação</span></td>
-        <td style="text-align:right;white-space:nowrap"><button class="btn mini borda" data-a="doaExcluir" data-id="${esc(d.id)}" aria-label="Desfazer doação" title="Desfazer doação (as peças voltam ao estoque)">✕</button></td></tr>`;
+        <td style="text-align:right;white-space:nowrap"><button class="btn mini borda" data-a="doaEditar" data-id="${esc(d.id)}" title="Editar doação">✎</button> <button class="btn mini borda" data-a="doaExcluir" data-id="${esc(d.id)}" aria-label="Desfazer doação" title="Desfazer doação (as peças voltam ao estoque)">✕</button></td></tr>`;
       continue;
     }
     const g = l.tipo === 'ent' ? null : FIN_GRUPOS[l.grupo || 'outras'];
@@ -1233,6 +1233,14 @@ function vendaAbrir(id, doacao) {
       pk: { cat: '', lin: '', col: '', q: 1 } };
   VD.pk = VD.pk || { cat: '', lin: '', col: '', q: 1 };
   VD.doacao = !!doacao;
+  if (doacao && id) {   // editar doação: carrega as peças que saíram
+    VD.id = null;
+    const ms = movsDoacao(id); if (!ms.length) { VD = null; toast('Não achei essa doação.'); return; }
+    const partes = String(ms[0].obs || '').split(' · '), p0 = partes[0] || '';
+    VD.doaId = id; VD.data = diaLocal(ms[0].t);
+    if (/^Doação( — |$)/.test(p0)) { VD.cliente = p0.replace(/^Doação( — )?/, ''); VD.obs = partes.slice(1).join(' · '); } else VD.obs = partes.join(' · ');
+    VD.itens = []; for (const x of ms) { const ex = VD.itens.find(y => y.k === x.k); if (ex) ex.q += -x.d; else VD.itens.push({ k: x.k, q: -x.d, preco: '' }); }
+  }
   vendaRender();
   dlg.onclick = e => vendaClique(e);
   dlg.oninput = e => vendaDigitou(e);
@@ -1240,7 +1248,8 @@ function vendaAbrir(id, doacao) {
   dlg.oncancel = () => { VD = null; };
 }
 const qtdNaVenda = k => VD.itens.filter(x => x.k === k).reduce((s, x) => s + x.q, 0);
-const qtdOriginal = k => { if (!VD.id) return 0; const l = S.finLanc.find(x => x.id === VD.id); return l && l.itens ? l.itens.filter(x => x.k === k).reduce((s, x) => s + x.q, 0) : 0; };
+const movsDoacao = id => S.movs.filter(x => x.tipo === 'doacao' && (x.doacao || x.id) === id);
+const qtdOriginal = k => { if (VD.doaId) return movsDoacao(VD.doaId).filter(x => x.k === k).reduce((s, x) => s - x.d, 0); if (!VD.id) return 0; const l = S.finLanc.find(x => x.id === VD.id); return l && l.itens ? l.itens.filter(x => x.k === k).reduce((s, x) => s + x.q, 0) : 0; };
 function vendaRender() {
   if (!VD) return;
   // guarda onde a tela estava, para não voltar ao começo a cada toque
@@ -1263,7 +1272,7 @@ function vendaRender() {
       <div class="qtd-mini"><button type="button" data-vd="menos" data-i="${i}">−</button><b>${x.q}</b><button type="button" data-vd="mais" data-i="${i}">+</button></div>
       ${VD.doacao ? '' : `<input type="text" inputmode="decimal" data-vdp="${i}" value="${esc(x.preco ?? '')}" placeholder="R$ un." title="Preço de 1 (opcional)" style="width:76px">`}
       <button type="button" class="btn mini borda" data-vd="tirar" data-i="${i}" aria-label="Tirar">✕</button></div>`; };
-  if (VD.doacao) { abrirDialogo(`<div class="dlg-corpo vd"><h2>Doação</h2>
+  if (VD.doacao) { abrirDialogo(`<div class="dlg-corpo vd"><h2>${VD.doaId ? 'Editar doação' : 'Doação'}</h2>
     <p class="peq muted" style="margin-top:-6px">Para peças que você deu de presente ou doou. Elas saem do estoque, mas não entram como venda no financeiro.</p>
     <div class="linha-btns"><label class="campo"><span>Data</span><input type="date" data-vf="data" value="${esc(VD.data)}"></label>
       <label class="campo" style="flex:1"><span>Para quem (opcional)</span><input type="text" data-vf="cliente" value="${esc(VD.cliente)}" placeholder="ex.: bazar da igreja"></label></div>
@@ -1279,7 +1288,7 @@ function vendaRender() {
       Se ainda não foram, registre a impressão primeiro (as peças entram e o filamento sai do rolo) e depois faça a doação.
       Peça que não está no estoque: em <b>Impressões → Filamentos</b>, toque em <b>Usei…</b> no rolo da cor e coloque os gramas.</div></div>
     <label class="campo"><span>Observação</span><input type="text" data-vf="obs" value="${esc(VD.obs)}" placeholder="opcional"></label></div>
-    <div class="dlg-pe"><button type="button" class="btn borda" data-vd="cancelar">Cancelar</button><button type="button" class="btn prim" data-vd="salvar">Salvar doação</button></div>`);
+    <div class="dlg-pe"><button type="button" class="btn borda" data-vd="cancelar">Cancelar</button><button type="button" class="btn prim" data-vd="salvar">${VD.doaId ? 'Salvar alterações' : 'Salvar doação'}</button></div>`);
     voltar(); return; }
   const html = `<div class="dlg-corpo vd"><h2>${VD.id ? 'Editar venda' : 'Nova venda'}</h2>
     <div class="linha-btns"><label class="campo"><span>Data</span><input type="date" data-vf="data" value="${esc(VD.data)}"></label>
@@ -1370,9 +1379,13 @@ function vendaSalvar() {
     if (!VD.data) return toast('Coloque a data');
     if (!VD.itens.length) return toast('Escolha pelo menos uma peça');
     const t = new Date(VD.data + 'T12:00').toISOString(), para = VD.cliente.trim(), obs = ['Doação' + (para ? ' — ' + para : ''), VD.obs.trim()].filter(Boolean).join(' · ');
-    const itens = VD.itens.map(x => ({ ...x })), n = itens.reduce((s, x) => s + x.q, 0), id = 'd' + uid();
-    acao('doação de ' + plural(n, 'peça', 'peças'), () => { for (const x of itens) S.movs.push({ id: uid(), t, k: x.k, d: -x.q, tipo: 'doacao', obs, doacao: id }); });
-    dlg.close(); VD = null; toast(`Doação registrada · ${plural(n, 'peça saiu', 'peças saíram')} do estoque`, true); return;
+    const itens = VD.itens.map(x => ({ ...x })), n = itens.reduce((s, x) => s + x.q, 0), velha = VD.doaId, id = velha || 'd' + uid();
+    const antigos = velha ? movsDoacao(velha) : [];
+    acao((velha ? 'editar doação de ' : 'doação de ') + plural(n, 'peça', 'peças'), () => {
+      if (antigos.length) S.movs = S.movs.filter(x => !antigos.includes(x));   // troca a doação antiga pela nova (mesmo número)
+      for (const x of itens) S.movs.push({ id: uid(), t, k: x.k, d: -x.q, tipo: 'doacao', obs, doacao: id });
+    });
+    dlg.close(); VD = null; toast(velha ? 'Doação corrigida' : `Doação registrada · ${plural(n, 'peça saiu', 'peças saíram')} do estoque`, true); return;
   }
   const valor = round2(num(VD.valor));
   if (!VD.data) return toast('Coloque a data');
@@ -4047,6 +4060,7 @@ document.addEventListener('click', async e => {
       acao('desfazer doação', () => { S.movs = S.movs.filter(x => !ms.includes(x)); });
     })(); break;
     case 'doacaoNova': vendaAbrir(null, true); break;
+    case 'doaEditar': vendaAbrir(b.dataset.id, true); break;
     case 'finNovo': if (b.dataset.t === 'ent') vendaAbrir(null); else finAbrir(b.dataset.t, null, !!b.dataset.conta); break;
     case 'finEditar': { const l = S.finLanc.find(x => x.id === b.dataset.id); if (l && l.tipo === 'ent') vendaAbrir(l.id); else finAbrir(null, b.dataset.id); break; }
     case 'finPagar': { const l = S.finLanc.find(x => x.id === b.dataset.id); if (l) { acao('pagar ' + l.desc, () => { l.pago = true; l.pagoEm = hojeISO(); }); toast('Conta paga: ' + l.desc, true); } break; }
@@ -4230,4 +4244,4 @@ iniciarNuvem();
 </body>
 </html>
 
-<!-- doação sem voltar ao começo -->
+<!-- editar doação -->

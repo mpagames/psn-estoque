@@ -179,6 +179,14 @@ table.lista td{padding:8px;border-bottom:1px solid #f1ecf6;vertical-align:middle
 .lin-cad{display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid #f1ecf6;flex-wrap:wrap}
 .lin-cad input[type=text]{flex:1;min-width:120px}
 .lin-cad input.num-p{flex:0 0 60px;width:60px;min-width:0;padding:9px 6px;text-align:center}
+.chips.compactos{gap:6px}
+.chips.compactos .chip{padding:6px 8px;font-size:.85rem}
+.sel-cat select{min-width:230px;font-weight:700;color:var(--roxo)}
+.plano-btns{display:flex;gap:4px;flex-wrap:wrap;margin-top:5px}
+.plano{white-space:nowrap;border:1px solid var(--borda);background:#fff;border-radius:999px;padding:2px 8px;font-size:.72rem;cursor:pointer;color:var(--suave);font-family:inherit}
+.plano.ativo.urgente{background:#FDE3E3;border-color:#E57373;color:#B71C1C;font-weight:700}
+.plano.ativo.depois{background:#FFF4D6;border-color:#E0A800;color:#7A5A00;font-weight:700}
+.plano.ativo.nao{background:#ECECEC;border-color:#999;color:#444;font-weight:700}
 .lin-tempos{flex-basis:100%;display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding-left:2px}
 .lin-partes{flex-basis:100%;background:#faf7fd;border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:6px}
 .lin-partes .parte{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
@@ -882,7 +890,7 @@ function render() {
   ordenarABC(S);
   calcular();
   const itens = todosItens();
-  const nImp = itens.filter(i => i.st === 'zero' || i.st === 'baixo').length;
+  const nImp = paraImprimir(itens).length;
   const nCont = Object.keys(edicoesContagem).length;
   const nFil = rolosAcabando().length;
   const nFin = contasUrgentes().length;
@@ -1648,7 +1656,7 @@ async function compraFeita(id) {
 function telaPainel(itens) {
   const zer = itens.filter(i => i.st === 'zero'), bai = itens.filter(i => i.st === 'baixo');
   const total = itens.reduce((s, i) => s + Math.max(0, i.q), 0);
-  const urg = ordenarUrgencia(itens.filter(i => i.st === 'zero' || i.st === 'baixo')).slice(0, 8);
+  const urg = paraImprimir(itens).slice(0, 8);
   const V = vendas30(), rolosAc = rolosAcabando(), VE = valorEstoque();
   let h = '';
   if (NUVEM.ativa && NUVEM.status === 'vazio') h += `<div class="aviso lilas"><div><b>Primeira vez pelo link?</b> Traga o estoque que está no seu Mac:
@@ -1727,11 +1735,13 @@ function linhaPassaBusca(c, l) {
 const colunaPassaCor = co => !UI.cor || co.base === UI.cor || co.letra === UI.cor;
 const passaSituacao = st => UI.situacao === 'todos' || (UI.situacao === 'zero' ? st === 'zero' : (st === 'zero' || st === 'baixo'));
 
+/* caixinha de escolher a categoria (no lugar da fila de botões) */
+const opcoesCat = (valor, ops) => ops.map(([id, n]) => `<option value="${esc(id)}" ${id === valor ? 'selected' : ''}>${esc(n)}</option>`).join('');
+const campoCat = (f, valor, ops, rot = 'Categoria') => `<label class="sel-cat">${rot}<select data-fsel="${f}">${opcoesCat(valor, ops)}</select></label>`;
+const caixaCat = (f, valor, ops, extra = '') => `<div class="filtros">${campoCat(f, valor, ops)}${extra}</div>`;
 function telaEstoque() {
-  let h = `<div class="chips">` +
-    [['todas', 'Todas']].concat(S.categorias.map(c => [c.id, c.nome])).map(([id, n]) =>
-      `<button class="chip ${UI.cat === id ? 'ativo' : ''}" data-a="filtro" data-f="cat" data-val="${id}">${esc(n)}</button>`).join('') + `</div>`;
-  h += `<div class="filtros">
+  let h = `<div class="filtros">
+    ${campoCat('cat', UI.cat, [['todas', 'Todas as categorias']].concat(S.categorias.map(c => [c.id, c.nome])))}
     <label>Letra ou item<input type="search" id="fBusca" data-f="busca" placeholder="ex.: A  ou  PSN" value="${esc(UI.busca)}" style="width:170px"></label>
     <label>Cor<select data-f="cor"><option value="">Todas as cores</option>${coresDisponiveis().map(c => `<option ${UI.cor === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
     <label>Mostrar<select data-f="situacao">
@@ -1792,6 +1802,16 @@ function gradeCategoria(c) {
 }
 
 /* ---------- O QUE IMPRIMIR ---------- */
+/* Marcação na lista O que imprimir: urgente (vai para o topo), depois (sai da lista por enquanto), nao (não vou imprimir mais) */
+const planoDe = k => (S.planoImp || {})[k] || '';
+const PLANOS = [['urgente', '🔥 Urgente', '🔥 Urgente'], ['depois', '⏳ Imprimir depois', '⏳ Depois'], ['nao', '🚫 Não vou imprimir', '🚫 Não vou']];
+const abaixo = i => i.st === 'zero' || i.st === 'baixo';
+function paraImprimir(itens, tipo = 'agora') {   // 'agora' = urgente + sem marcação (urgente primeiro)
+  let l = itens.filter(abaixo);
+  l = tipo === 'agora' ? l.filter(i => !planoDe(i.k) || planoDe(i.k) === 'urgente') : l.filter(i => planoDe(i.k) === tipo);
+  l = ordenarUrgencia(l);
+  return l.filter(i => planoDe(i.k) === 'urgente').concat(l.filter(i => planoDe(i.k) !== 'urgente'));
+}
 function ordenarUrgencia(lista) {
   const ordemCat = id => S.categorias.findIndex(c => c.id === id);
   return lista.slice().sort((a, b) =>
@@ -1802,14 +1822,29 @@ function ordenarUrgencia(lista) {
     a.c.linhas.indexOf(a.l) - b.c.linhas.indexOf(b.l) ||
     a.c.colunas.indexOf(a.co) - b.c.colunas.indexOf(b.co));
 }
+function celulaItemImp(i) {
+  const pl = planoDe(i.k);
+  return `<div style="display:flex;gap:10px;align-items:center">${amostra(i.co, i.c.id === 'letras' ? i.l.nome : '')}<div><b>${esc(i.l.nome)}</b><br><span class="muted peq">${esc(i.co.nome === 'Única' ? '' : i.co.nome)}</span>
+    <div class="plano-btns nao-imprimir">${PLANOS.map(([id, n, curto]) => `<button class="plano ${pl === id ? 'ativo ' + id : ''}" data-a="plano" data-k="${esc(i.k)}" data-p="${id}" title="${pl === id ? 'Tirar a marcação' : n}">${curto}</button>`).join('')}</div></div></div>`;
+}
 function telaImprimir(itens) {
-  let lista = itens.filter(i => i.st === 'zero' || i.st === 'baixo');
-  if (UI.impCat !== 'todas') lista = lista.filter(i => i.c.id === UI.impCat);
-  lista = ordenarUrgencia(lista);
+  const tipo = ['agora', 'depois', 'nao'].includes(UI.impPlano) ? UI.impPlano : 'agora';
+  const daCat = l => UI.impCat === 'todas' ? l : l.filter(i => i.c.id === UI.impCat);
+  let lista = daCat(paraImprimir(itens, tipo));
+  const nDe = t => daCat(paraImprimir(itens, t)).length;
   const totalPecas = lista.reduce((s, i) => s + Math.max(1, i.min - i.q), 0);
-  let h = `<div class="nao-imprimir"><div class="chips">` +
-    [['todas', 'Todas']].concat(S.categorias.map(c => [c.id, c.nome])).map(([id, n]) =>
-      `<button class="chip ${UI.impCat === id ? 'ativo' : ''}" data-a="filtro" data-f="impCat" data-val="${id}">${esc(n)}</button>`).join('') + `</div></div>`;
+  let h = `<div class="nao-imprimir">${caixaCat('impCat', UI.impCat, [['todas', 'Todas as categorias']].concat(S.categorias.map(c => [c.id, c.nome])))}</div>`;
+  h += `<div class="chips nao-imprimir compactos">` + [['agora', '🖨️ Imprimir'], ['depois', '⏳ Depois'], ['nao', '🚫 Não vou']].map(([id, n]) =>
+    `<button class="chip ${tipo === id ? 'ativo' : ''}" data-a="filtro" data-f="impPlano" data-val="${id}">${n}<span class="badge">${nDe(id)}</span></button>`).join('') + `</div>`;
+  if (tipo !== 'agora') {
+    h += `<div class="cartao"><h2 style="margin:0 0 4px">${tipo === 'depois' ? '⏳ Imprimir depois' : '🚫 Não vou imprimir'}</h2><p class="peq muted" style="margin-top:0">${tipo === 'depois'
+      ? 'Ficam fora da lista principal por enquanto (ex.: sem filamento). Toque em <b>⏳ Imprimir depois</b> de novo para voltar para a lista.'
+      : 'Itens que você não vai mais imprimir (não deu certo, saiu de linha…). Não aparecem na lista nem no número vermelho. Toque em <b>🚫</b> de novo para voltar.'}</p>`;
+    if (!lista.length) return h + `<p class="muted">Nenhum item aqui.</p></div>`;
+    h += `<table class="lista responsiva"><thead><tr><th>Item</th><th class="r-esconde">Categoria</th><th>Tem</th></tr></thead><tbody>` +
+      lista.map(i => `<tr><td>${celulaItemImp(i)}</td><td class="r-esconde muted">${esc(i.c.nome)}</td><td><span class="tag ${i.st}">${i.q <= 0 ? 'acabou' : i.q}</span></td></tr>`).join('') + `</tbody></table></div>`;
+    return h;
+  }
   h += `<div class="cartao"><div class="linha-btns" style="justify-content:space-between;margin-bottom:8px">
     <div><h2 style="margin:0">O que preciso imprimir</h2><span class="muted peq">${lista.length ? `${plural(lista.length, 'item', 'itens')} · ${plural(totalPecas, 'peça', 'peças')} para chegar ao mínimo · do mais urgente para o menos` : ''}</span></div>
     <div class="linha-btns nao-imprimir">${lista.length ? `<button class="btn mini prim" data-a="montarMesa">Montar mesa de impressão com esta lista</button><button class="btn mini borda" data-a="copiarLista">Copiar lista</button>${NUVEM.ativa ? '' : '<button class="btn mini borda" data-a="imprimirPagina">Imprimir / PDF</button>'}` : ''}</div></div>`;
@@ -1819,7 +1854,7 @@ function telaImprimir(itens) {
     const sug = Math.max(1, i.min - i.q);
     h += `<tr>
       <td class="muted r-esconde">${n + 1}</td>
-      <td><div style="display:flex;gap:10px;align-items:center">${amostra(i.co, i.c.id === 'letras' ? i.l.nome : '')}<div><b>${esc(i.l.nome)}</b><br><span class="muted peq">${esc(i.co.nome === 'Única' ? '' : i.co.nome)}</span></div></div></td>
+      <td style="min-width:170px">${celulaItemImp(i)}</td>
       <td class="r-esconde muted">${esc(i.c.nome)}</td>
       <td><span class="tag ${i.st}">${i.q <= 0 ? 'acabou' : i.q}</span></td>
       <td class="r-esconde">${i.min}</td>
@@ -1835,8 +1870,7 @@ function telaContagem() {
   const c = cat(UI.contCat) || S.categorias[0];
   let h = `<div class="aviso lilas"><div><b>Modo contagem:</b> confira a prateleira e digite quantas peças tem de verdade. Deixe em branco o que não conferiu.
     Nada muda até você tocar em <b>Salvar contagem</b>. Dica: escolha uma cor/caixa de cada vez e use <b>Enter</b> para descer.</div></div>`;
-  h += `<div class="chips">` + S.categorias.map(x =>
-    `<button class="chip ${c.id === x.id ? 'ativo' : ''}" data-a="filtro" data-f="contCat" data-val="${x.id}">${esc(x.nome)}</button>`).join('') + `</div>`;
+  h += caixaCat('contCat', c.id, S.categorias.map(x => [x.id, x.nome]));
   if (!c.linhas.length) return h + `<div class="cartao muted">Nenhum item cadastrado em ${esc(c.nome)}.</div>`;
   const colSel = c.colunas.find(co => co.id === UI.contCol);
   h += `<div class="chips"><button class="chip ${!colSel ? 'ativo' : ''}" data-a="filtro" data-f="contCol" data-val="">Todas as cores</button>` +
@@ -1881,9 +1915,7 @@ function telaCadastros() {
   let h = `<div class="cartao"><h3>Mínimo padrão (vale para todos os itens)</h3>
     <div class="linha-btns"><input type="number" min="0" id="minGeral" value="${S.config.minPadrao}" style="width:90px">
     <span class="muted peq">Abaixo desse número o item fica <b style="color:var(--baixo)">amarelo</b>. Cada categoria e cada item podem ter o seu próprio.</span></div></div>`;
-  h += `<div class="chips">` + S.categorias.map(x =>
-    `<button class="chip ${c.id === x.id ? 'ativo' : ''}" data-a="filtro" data-f="cadCat" data-val="${x.id}">${esc(x.nome)}</button>`).join('') +
-    `<button class="chip" data-a="novaCat">+ Nova categoria</button></div>`;
+  h += caixaCat('cadCat', c.id, S.categorias.map(x => [x.id, x.nome]), `<button class="btn mini borda" data-a="novaCat">+ Nova categoria</button>`);
   h += `<div class="cartao"><div class="linha-btns" style="justify-content:space-between"><h2 style="margin:0">${esc(c.nome)}</h2>
     <div class="linha-btns"><button class="btn mini borda" data-a="renomearCat">Renomear</button>${c.id === 'letras' ? '' : `<button class="btn mini perigo" data-a="excluirCat">Excluir categoria</button>`}</div></div>
     <div class="campo" style="max-width:420px"><span>Mínimo padrão desta categoria</span>
@@ -2064,6 +2096,7 @@ function normalizar(st) {
   st.filmovs = st.filmovs || [];
   st.impressoes = st.impressoes || [];
   st.perdas = st.perdas || [];
+  st.planoImp = st.planoImp || {};   // O que imprimir: k -> 'urgente' | 'depois' | 'nao'
   st.custos = st.custos || {};
   st.param = Object.assign(JSON.parse(JSON.stringify(PARAM_EXEMPLO)), { exemplo: true }, st.param || {});
   st.fichas = st.fichas || {};
@@ -2484,6 +2517,7 @@ async function registrarImpressao(m, rapido) {
     const obs = 'Impressão nº ' + numero + (m.obs && m.obs.trim() ? ' · ' + m.obs.trim() : '');
     for (const x of r.linhas) {
       S.movs.push({ id: uid(), t, k: x.k, d: x.q, tipo: 'producao', obs, imp: id });
+      if (S.planoImp && ['urgente', 'depois'].includes(S.planoImp[x.k])) delete S.planoImp[x.k];   // imprimiu: sai a marcação
       const dono = x.c.id === 'letras' && x.l.peso == null ? x.c : x.l; // nas letras o peso vale para todas
       if (x.peso > 0 && !temPartes(x.l)) dono.peso = x.peso;
       if (x.temAcab) (x.c.id === 'letras' && x.l.acab == null ? x.c : x.l).acab = x.acab;
@@ -2538,12 +2572,12 @@ async function desfazerImpressao(id) {
 }
 function mesaDaLista() {
   calcular();
-  let lista = todosItens().filter(i => i.st === 'zero' || i.st === 'baixo');
+  let lista = paraImprimir(todosItens());
   if (UI.impCat !== 'todas') lista = lista.filter(i => i.c.id === UI.impCat);
   if (!lista.length) { toast('A lista “O que imprimir” está vazia.'); return false; }
   const m = UI.mesa;
   m.linhas = m.linhas.filter(x => x.lin);
-  for (const i of ordenarUrgencia(lista)) {
+  for (const i of lista) {
     const sug = Math.max(1, i.min - i.q);
     const ex = m.linhas.find(x => x.cat === i.c.id && x.lin === i.l.id && x.col === i.co.id);
     if (ex) ex.q = String(Math.max(num(ex.q), sug));
@@ -3155,8 +3189,7 @@ function telaPrecos() {
 function telaPrecoProdutos() {
   const fc = UI.precoCat || 'todas';
   const cats = S.categorias.filter(c => c.todas || c.linhas.length);
-  let h = `<div class="chips">` + [['todas', 'Todos']].concat(cats.map(c => [c.id, c.nome]), S.produtosX.length ? [['x', 'Só preço (sem estoque)']] : []).map(([id, n]) =>
-    `<button class="chip ${fc === id ? 'ativo' : ''}" data-a="filtro" data-f="precoCat" data-val="${id}">${esc(n)}</button>`).join('') + `</div>`;
+  let h = caixaCat('precoCat', fc, [['todas', 'Todas as categorias']].concat(cats.map(c => [c.id, c.nome]), S.produtosX.length ? [['x', 'Só preço (sem estoque)']] : []));
   const lista = produtos().filter(p => fc === 'todas' || (fc === 'x' ? !p.c : p.c && p.c.id === fc));
   h += `<div class="cartao"><div class="linha-btns" style="justify-content:space-between;margin-bottom:6px"><div><h2 style="margin:0">Preço de cada produto</h2>
     <span class="peq muted">Preço para vender <b>1 unidade sozinha</b> (com 1 embalagem). Toque em <b>Ficha</b> para preencher peso, tempo e custos.</span></div>
@@ -3395,7 +3428,7 @@ td.l,th.l{text-align:left}
 <div class="n g">Peças em estoque<b>${nfmt(total)}</b></div><div class="n">Valor a custo<b style="font-size:18px">${fmtR(VE.custo)}</b></div></div>
 <p class="leg">Cores: <b style="color:#1E7B3A">verde</b> ok · <b style="color:#9A6B00">amarelo</b> abaixo do mínimo · <b style="color:#C62828">vermelho</b> acabou. Para atualizar, gere um resumo novo no computador.</p>`;
   // O que imprimir
-  const urg = ordenarUrgencia(itens.filter(i => i.st === 'zero' || i.st === 'baixo'));
+  const urg = paraImprimir(itens);
   h += `<details ${urg.length ? 'open' : ''}><summary>O que imprimir <span>(${urg.length})</span></summary>` + (urg.length ? `<table><tr><th class="l">Item</th><th>Tem</th><th>Imprimir</th></tr>` +
     urg.map(i => `<tr><td class="l">${am(i.co, i.c.id === 'letras' ? i.l.nome : '')} ${esc(nomeItem(i.c, i.l, i.co))}<br><span class="t">${esc(i.c.nome)}</span></td><td><span class="c" style="background:${cores[i.st][0]};color:${cores[i.st][1]}">${i.q}</span></td><td><b>${Math.max(1, i.min - i.q)}</b></td></tr>`).join('') + `</table>` : '<p>Nada abaixo do mínimo. 🎉</p>') + `</details>`;
   // Grades
@@ -4078,6 +4111,10 @@ document.addEventListener('click', async e => {
     case 'entrarGoogle': entrarGoogle(); break;
     case 'sairGoogle': sairGoogle(); break;
     case 'imprimi': abrirImprimiRapido(k, +b.dataset.n); break;
+    case 'plano': { const p = b.dataset.p, a = acharPorChave(k); if (!a) break;
+      const tira = planoDe(k) === p, nome = nomeItem(a.c, a.l, a.co);
+      acao((tira ? 'tirar marcação de ' : 'marcar ') + nome, () => { S.planoImp = S.planoImp || {}; if (tira) delete S.planoImp[k]; else S.planoImp[k] = p; });
+      toast(tira ? `${nome} voltou para a lista normal` : `${nome}: ${PLANOS.find(x => x[0] === p)[1]}`); break; }
     case 'copiarLista': copiarLista(); break;
     case 'imprimirPagina': window.print(); break;
     // contagem
@@ -4152,6 +4189,7 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', async e => {
   const t = e.target;
+  if (t.dataset.fsel) { UI[t.dataset.fsel] = t.value; if (t.dataset.fsel === 'contCat') UI.contCol = ''; gravarUI(); render(); return; }
   if (t.dataset.f === 'cor' || t.dataset.f === 'situacao') { UI[t.dataset.f] = t.value; gravarUI(); render(); return; }
   if (t.id === 'minGeral') { const v = Math.max(0, parseInt(t.value, 10) || 0); acao('mínimo padrão geral', () => { S.config.minPadrao = v; }); toast('Mínimo padrão: ' + v); return; }
   if (t.id === 'minCat') { const c = cat(UI.cadCat); const v = t.value === '' ? null : Math.max(0, parseInt(t.value, 10) || 0); acao('mínimo de ' + c.nome, () => { c.minPadrao = v; }); return; }
@@ -4224,10 +4262,10 @@ async function salvarContagem() {
 }
 function copiarLista() {
   calcular();
-  let lista = todosItens().filter(i => i.st === 'zero' || i.st === 'baixo');
+  let lista = paraImprimir(todosItens());
   if (UI.impCat !== 'todas') lista = lista.filter(i => i.c.id === UI.impCat);
   const txt = 'PSN — O que imprimir (' + new Date().toLocaleDateString('pt-BR') + ')\n' +
-    ordenarUrgencia(lista).map(i => `☐ ${Math.max(1, i.min - i.q)}× ${i.l.nome}${i.co.nome === 'Única' ? '' : ' (' + i.co.nome + ')'}${i.q <= 0 ? ' — ACABOU' : ''}`).join('\n');
+    lista.map(i => `☐ ${Math.max(1, i.min - i.q)}× ${i.l.nome}${i.co.nome === 'Única' ? '' : ' (' + i.co.nome + ')'}${i.q <= 0 ? ' — ACABOU' : ''}${planoDe(i.k) === 'urgente' ? ' 🔥 URGENTE' : ''}`).join('\n');
   navigator.clipboard.writeText(txt).then(() => toast('Lista copiada! Cole no WhatsApp ou nas Notas.'), () => alerta('Lista', '<pre style="white-space:pre-wrap">' + esc(txt) + '</pre>'));
 }
 
@@ -4244,4 +4282,4 @@ iniciarNuvem();
 </body>
 </html>
 
-<!-- editar doação -->
+<!-- urgente/depois + caixinha de categoria -->

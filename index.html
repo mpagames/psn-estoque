@@ -1551,7 +1551,13 @@ function lerPedido(texto) {
    E você não consegue produzir na hora (é de fornecedor, ou não tem rolo de filamento da cor).
    O catálogo recebe SÓ a lista de nomes esgotados (nada de quantidades), no documento público publico/catalogo.
    ===================================================================== */
-const DE_FORNECEDOR = ['bichclick', 'bicharti', 'cordinhas', 'switches'];   // categorias que você compra pronto
+const DE_FORNECEDOR = ['bichclick', 'bicharti', 'cordinhas', 'switches'];   // categorias que você compra pronto (padrão antigo)
+/* Comprado x impresso: a categoria diz o normal (c.origem); exceções por item: c.proprios (imprimo numa categoria comprada) e c.comprados (compro numa categoria impressa) */
+const origemCat = c => c.origem || (DE_FORNECEDOR.includes(c.id) ? 'compro' : 'imprimo');
+const comprado = (c, l) => origemCat(c) === 'compro' ? !(c.proprios || []).includes(l.id) : (c.comprados || []).includes(l.id);
+const UNIDADES = [['un', 'unidades'], ['g', 'gramas'], ['m', 'metros'], ['cm', 'centímetros'], ['ml', 'mililitros']];
+const unidadeDe = (c, l) => (l && l.unidade) || c.unidade || 'un';
+const comUn = (q, c, l) => { const u = unidadeDe(c, l); return u === 'un' ? String(q) : fmtN(q, 0) + ' ' + u; };
 const NAO_VAI_PRO_CATALOGO = ['natal', 'decoracao', 'pingentes', 'switches'];
 const chaveCat = (...p) => p.map(x => semAcento(String(x || '')).replace(/\s+/g, ' ').trim()).join('|');
 function coresComFilamento() {
@@ -1560,8 +1566,7 @@ function coresComFilamento() {
   return set;
 }
 function consigoProduzir(c, l, co, fil) {
-  const proprio = (c.proprios || []).includes(l.id);
-  if (DE_FORNECEDOR.includes(c.id) && !proprio) return false;
+  if (comprado(c, l)) return false;
   const tem = n => fil.has(semAcento(n || '').trim());
   if (c.id === 'letras') return tem(co.base) && tem(co.letra);
   if (co.nome === 'Única') return true;
@@ -1611,11 +1616,12 @@ function sugestoesCompra() {
       motivo: `rolo nº ${r.num} com ${fmtN(Math.max(0, sal[r.id] || 0), 0)} g`, qtd: 1, valor: r.preco || null, cor: r.hex });
   }
   for (const i of todosItens()) {
-    if (!DE_FORNECEDOR.includes(i.c.id) || (i.c.proprios || []).includes(i.l.id)) continue;
+    if (!comprado(i.c, i.l)) continue;
     if (i.st !== 'zero' && i.st !== 'baixo') continue;
     const auto = 'item:' + i.k; if (naLista.has(auto)) continue;
     const falta = Math.max(1, i.min - i.q);
-    sug.push({ auto, desc: ({ bichclick: 'Bichinho clicker ', bicharti: 'Bichinho articulado ' }[i.c.id] || '') + nomeItem(i.c, i.l, i.co), motivo: `tem ${i.q}${i.min ? ', mínimo ' + i.min : ''}`, qtd: falta, valor: null, item: i });
+    const emUn = unidadeDe(i.c, i.l) === 'un';
+    sug.push({ auto, desc: ({ bichclick: 'Bichinho clicker ', bicharti: 'Bichinho articulado ' }[i.c.id] || '') + nomeItem(i.c, i.l, i.co), motivo: `tem ${comUn(i.q, i.c, i.l)}${i.min ? ', mínimo ' + comUn(i.min, i.c, i.l) : ''}`, qtd: emUn ? falta : 1, valor: null, item: i });
   }
   return sug;
 }
@@ -1796,7 +1802,7 @@ function gradeCategoria(c) {
       const temMinProprio = S.itens[k] && S.itens[k].min != null;
       tds += `<td><div class="cel st-${st}${passa ? '' : ' apagada'}" data-k="${esc(k)}">
         <button class="menos" data-a="menos" aria-label="Tirar 1">−</button>
-        <button class="qtd" data-a="abrir" title="mínimo ${min}">${q}${temMinProprio ? `<small>mín ${min}</small>` : ''}</button>
+        <button class="qtd" data-a="abrir" title="mínimo ${min}">${q}${unidadeDe(c, l) !== 'un' ? `<small>${unidadeDe(c, l)}</small>` : ''}${temMinProprio ? `<small>mín ${min}</small>` : ''}</button>
         <button class="mais" data-a="mais" aria-label="Pôr 1">+</button></div></td>`;
     }
     if (UI.situacao !== 'todos' && !tem) continue;
@@ -1804,7 +1810,7 @@ function gradeCategoria(c) {
   }
   if (!linhasHtml) return '';
   const totalGeral = Object.values(somaCol).reduce((a, b) => a + b, 0);
-  return `<div class="grade-titulo"><h2>${esc(c.nome)}</h2><span class="muted peq">mínimo padrão: ${c.minPadrao ?? S.config.minPadrao}</span></div>
+  return `<div class="grade-titulo"><h2>${esc(c.nome)}</h2><span class="muted peq">mínimo padrão: ${c.minPadrao ?? S.config.minPadrao}${c.unidade && c.unidade !== 'un' ? ' · contado em ' + (UNIDADES.find(u => u[0] === c.unidade) || [, c.unidade])[1] : ''}${origemCat(c) === 'compro' ? ' · 🛒 compro pronto' : ''}</span></div>
   <div class="grade-wrap" data-rol="est-${esc(c.id)}"><table class="grade"><thead><tr><th class="fixa">${esc(c.rotuloLinha || 'Item')}</th>${
     cols.map(co => `<th>${amostra(co, 'Aa')}<div class="col-nome">${esc(co.nome)}</div></th>`).join('')}<th class="total">Total</th></tr></thead>
   <tbody>${linhasHtml}</tbody>
@@ -1817,7 +1823,7 @@ const planoDe = k => (S.planoImp || {})[k] || '';
 const PLANOS = [['urgente', '🔥 Urgente', '🔥 Urgente'], ['depois', '⏳ Imprimir depois', '⏳ Depois'], ['nao', '🚫 Não vou imprimir', '🚫 Não vou']];
 const abaixo = i => i.st === 'zero' || i.st === 'baixo';
 function paraImprimir(itens, tipo = 'agora') {   // 'agora' = urgente + sem marcação (urgente primeiro)
-  let l = itens.filter(abaixo);
+  let l = itens.filter(i => abaixo(i) && !comprado(i.c, i.l));
   l = tipo === 'agora' ? l.filter(i => !planoDe(i.k) || planoDe(i.k) === 'urgente') : l.filter(i => planoDe(i.k) === tipo);
   l = ordenarUrgencia(l);
   return l.filter(i => planoDe(i.k) === 'urgente').concat(l.filter(i => planoDe(i.k) !== 'urgente'));
@@ -1929,7 +1935,11 @@ function telaCadastros() {
   h += `<div class="cartao"><div class="linha-btns" style="justify-content:space-between"><h2 style="margin:0">${esc(c.nome)}</h2>
     <div class="linha-btns"><button class="btn mini borda" data-a="renomearCat">Renomear</button>${c.id === 'letras' ? '' : `<button class="btn mini perigo" data-a="excluirCat">Excluir categoria</button>`}</div></div>
     <div class="campo" style="max-width:420px"><span>Mínimo padrão desta categoria</span>
-    <div class="linha-btns"><input type="number" min="0" id="minCat" value="${c.minPadrao ?? ''}" placeholder="usa o geral (${S.config.minPadrao})" style="width:170px"><span class="muted peq">deixe em branco para usar o geral</span></div></div></div>`;
+    <div class="linha-btns"><input type="number" min="0" id="minCat" value="${c.minPadrao ?? ''}" placeholder="usa o geral (${S.config.minPadrao})" style="width:170px"><span class="muted peq">deixe em branco para usar o geral</span></div></div>
+    ${c.id === 'letras' ? '' : `<div class="linha-btns" style="align-items:end;margin-top:10px">
+      <label class="mini-campo">Essas peças, eu…<select data-cad="catOrigem"><option value="imprimo" ${origemCat(c) === 'imprimo' ? 'selected' : ''}>🖨️ imprimo</option><option value="compro" ${origemCat(c) === 'compro' ? 'selected' : ''}>🛒 compro pronto</option></select></label>
+      <label class="mini-campo">Contar em<select data-cad="catUnidade">${UNIDADES.map(([u, n]) => `<option value="${u}" ${(c.unidade || 'un') === u ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+      <span class="peq muted" style="flex:1;min-width:200px">🛒 Comprados não aparecem em <b>O que imprimir</b>: quando acabam, vão para as sugestões da <b>Lista de compras</b>. Dá para trocar item por item lá embaixo.</span></div>`}</div>`;
 
   // Colunas
   h += `<div class="cartao"><h3>${c.id === 'letras' ? 'Combinações de cores (colunas)' : 'Cores (colunas)'}</h3>
@@ -1967,12 +1977,15 @@ function telaCadastros() {
     <button class="btn mini prim" data-a="novaLinha">+ Adicionar</button></div><div class="grid-linhas"${c.id === 'letras' ? '' : ' style="grid-template-columns:repeat(auto-fill,minmax(330px,1fr))"'}>`;
   for (const l of c.linhas) {
     h += `<div class="lin-cad" data-lin="${l.id}"><input type="text" value="${esc(l.nome)}" data-cad="linNome" aria-label="Nome">${c.id === 'letras' ? '' : `
-      <input type="text" inputmode="decimal" data-cad="linPeso" value="${fmtIn(l.peso)}" placeholder="g" title="${temPartes(l) ? 'Soma das cores' : 'Peso de 1 peça (g)'}" class="num-p" ${temPartes(l) ? 'readonly' : ''}><span class="peq muted">g</span>`}
+${comprado(c, l) ? '' : `
+      <input type="text" inputmode="decimal" data-cad="linPeso" value="${fmtIn(l.peso)}" placeholder="g" title="${temPartes(l) ? 'Soma das cores' : 'Peso de 1 peça (g)'}" class="num-p" ${temPartes(l) ? 'readonly' : ''}><span class="peq muted">g</span>`}`}
       <button class="btn mini perigo" data-a="excluirLin" data-id="${l.id}" title="Excluir">✕</button>${c.id === 'letras' ? '' : `
-      <div class="lin-tempos"><span class="peq muted">⏱ Impressão</span><input type="text" inputmode="decimal" data-cad="linTempo" value="${fmtIn(l.tempo)}" placeholder="min" title="${temPartes(l) ? 'Soma das cores' : 'Minutos de impressão de 1 peça'}" class="num-p" ${temPartes(l) ? 'readonly' : ''}><span class="peq muted">min</span>
+      ${comprado(c, l) ? `<div class="lin-tempos"><select data-cad="linOrigem" title="Como você consegue esta peça"><option value="compro" selected>🛒 compro pronto</option><option value="imprimo">🖨️ imprimo</option></select>
+        <span class="peq muted" style="margin-left:6px">Contar em</span><select data-cad="linUnidade">${UNIDADES.map(([u, n]) => `<option value="${u}" ${unidadeDe(c, l) === u ? 'selected' : ''}>${n}</option>`).join('')}</select></div>` : `<div class="lin-tempos"><select data-cad="linOrigem" title="Como você consegue esta peça" style="max-width:130px"><option value="imprimo" selected>🖨️ imprimo</option><option value="compro">🛒 compro pronto</option></select>
+      <span class="peq muted">⏱ Impressão</span><input type="text" inputmode="decimal" data-cad="linTempo" value="${fmtIn(l.tempo)}" placeholder="min" title="${temPartes(l) ? 'Soma das cores' : 'Minutos de impressão de 1 peça'}" class="num-p" ${temPartes(l) ? 'readonly' : ''}><span class="peq muted">min</span>
       <span class="peq muted" style="margin-left:10px">✋ Acabamento</span><input type="text" inputmode="decimal" data-cad="linAcab" value="${fmtIn(l.acab)}" placeholder="min" title="Minutos de acabamento" class="num-p"><span class="peq muted">min</span>
       ${temPartes(l) ? '' : `<button class="btn mini borda" data-a="parSeparar" data-id="${l.id}" style="margin-left:auto" title="Para peças de mais de uma cor">🎨 Separar por cor</button>`}</div>
-      ${temPartes(l) ? htmlPartes(c, l) : ''}`}</div>`;
+      ${temPartes(l) ? htmlPartes(c, l) : ''}`}`}</div>`;
   }
   h += `</div>${c.linhas.length ? '' : '<p class="muted">Nenhum item ainda.</p>'}</div>`;
   return h;
@@ -2106,7 +2119,8 @@ function normalizar(st) {
   st.filmovs = st.filmovs || [];
   st.impressoes = st.impressoes || [];
   st.perdas = st.perdas || [];
-  st.planoImp = st.planoImp || {};   // O que imprimir: k -> 'urgente' | 'depois' | 'nao'
+  st.planoImp = st.planoImp || {};
+  for (const c of st.categorias || []) if (Array.isArray(c.colunas) && !c.colunas.length) c.colunas.push({ id: 'c' + uid(), nome: 'Única', base: '', letra: '', hex1: '#E4D9F2', hex2: '' });   // O que imprimir: k -> 'urgente' | 'depois' | 'nao'
   st.custos = st.custos || {};
   st.param = Object.assign(JSON.parse(JSON.stringify(PARAM_EXEMPLO)), { exemplo: true }, st.param || {});
   st.fichas = st.fichas || {};
@@ -4225,6 +4239,12 @@ document.addEventListener('change', async e => {
     const pi = t.closest('[data-pi]') ? +t.closest('[data-pi]').dataset.pi : -1, par = temPartes(l) ? l.partes[pi] : null;
     if (par && t.dataset.cad === 'parCor') acao('cor de ' + l.nome, () => { par.cor = v; });
     if (par && (t.dataset.cad === 'parG' || t.dataset.cad === 'parMin')) acao((t.dataset.cad === 'parG' ? 'gramas' : 'minutos') + ' de ' + l.nome, () => { par[t.dataset.cad === 'parG' ? 'g' : 'min'] = nv; somarPartes(l); });
+    if (t.dataset.cad === 'catOrigem') acao(c.nome + ': ' + (v === 'compro' ? 'compro pronto' : 'imprimo'), () => { c.origem = v; c.proprios = []; c.comprados = []; });
+    if (t.dataset.cad === 'catUnidade') acao(c.nome + ': contar em ' + v, () => { c.unidade = v === 'un' ? null : v; for (const x of c.linhas) delete x.unidade; });
+    if (t.dataset.cad === 'linUnidade' && l) acao(l.nome + ': contar em ' + v, () => { if (v === (c.unidade || 'un')) delete l.unidade; else l.unidade = v; });
+    if (t.dataset.cad === 'linOrigem' && l) acao(l.nome + ': ' + (v === 'compro' ? 'compro pronto' : 'imprimo'), () => {
+      const exc = origemCat(c) === 'compro' ? 'proprios' : 'comprados', quer = origemCat(c) === 'compro' ? v === 'imprimo' : v === 'compro';
+      c[exc] = (c[exc] || []).filter(id => id !== l.id); if (quer) c[exc].push(l.id); });
     if (t.dataset.cad === 'linTempo' && l) acao('tempo de impressão de ' + l.nome, () => { l.tempo = nv; });
     if (t.dataset.cad === 'linAcab' && l) acao('acabamento de ' + l.nome, () => { l.acab = nv; });
     if (t.dataset.cad === 'catPeso') acao('peso das letras', () => { c.peso = nv; });
@@ -4299,4 +4319,4 @@ iniciarNuvem();
 </body>
 </html>
 
-<!-- pagamento e parcelas no rolo -->
+<!-- comprado x impresso + unidade -->

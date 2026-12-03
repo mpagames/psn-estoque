@@ -179,6 +179,7 @@ table.lista td{padding:8px;border-bottom:1px solid #f1ecf6;vertical-align:middle
 .lin-cad{display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid #f1ecf6;flex-wrap:wrap}
 .lin-cad input[type=text]{flex:1;min-width:120px}
 .lin-cad input.num-p{flex:0 0 60px;width:60px;min-width:0;padding:9px 6px;text-align:center}
+.lin-tempos{flex-basis:100%;display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding-left:2px}
 .grid-linhas{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:0 16px}
 input[type=color]{width:42px;height:38px;border:1.5px solid var(--borda);border-radius:8px;padding:2px;background:#fff}
 
@@ -1889,15 +1890,16 @@ function telaCadastros() {
       <label class="mini-campo">Impressão de cada (min)<input type="text" inputmode="decimal" data-cad="catTempo" value="${fmtIn(c.tempo)}" placeholder="?"></label>
       <label class="mini-campo">Acabamento de cada (min)<input type="text" inputmode="decimal" data-cad="catAcab" value="${fmtIn(c.acab)}" placeholder="0"></label>
       <span class="peq muted">Usados na aba Impressão para dividir o custo.</span></div>`;
-  else if (c.linhas.length) h += `<p class="peq muted">Ao lado de cada item: <b>peso de 1 peça (g)</b>, <b>minutos de impressão de 1 peça</b> (⏱) e <b>minutos de acabamento</b> (✋), usados na aba Impressão. Também são preenchidos sozinhos quando você registra uma impressão.</p>`;
+  else if (c.linhas.length) h += `<p class="peq muted">Ao lado de cada item: <b>peso de 1 peça (g)</b>; embaixo, <b>minutos de impressão de 1 peça</b> (⏱) e <b>minutos de acabamento</b> (✋), usados na aba Impressão. Também são preenchidos sozinhos quando você registra uma impressão.</p>`;
   h += `<div class="linha-btns" style="margin-bottom:10px"><input type="text" id="novaLinha" placeholder="${c.id === 'letras' ? 'ex.: &  ou  ♥' : 'ex.: Caixeta grande'}" style="flex:1;max-width:320px">
     <button class="btn mini prim" data-a="novaLinha">+ Adicionar</button></div><div class="grid-linhas"${c.id === 'letras' ? '' : ' style="grid-template-columns:repeat(auto-fill,minmax(330px,1fr))"'}>`;
   for (const l of c.linhas) {
     h += `<div class="lin-cad" data-lin="${l.id}"><input type="text" value="${esc(l.nome)}" data-cad="linNome" aria-label="Nome">${c.id === 'letras' ? '' : `
       <input type="text" inputmode="decimal" data-cad="linPeso" value="${fmtIn(l.peso)}" placeholder="g" title="Peso de 1 peça (g)" class="num-p"><span class="peq muted">g</span>
-      <input type="text" inputmode="decimal" data-cad="linTempo" value="${fmtIn(l.tempo)}" placeholder="min" title="Minutos de impressão de 1 peça" class="num-p"><span class="peq muted" title="impressão">⏱</span>
-      <input type="text" inputmode="decimal" data-cad="linAcab" value="${fmtIn(l.acab)}" placeholder="min" title="Minutos de acabamento" class="num-p"><span class="peq muted" title="acabamento">✋</span>`}
-      <button class="btn mini perigo" data-a="excluirLin" data-id="${l.id}" title="Excluir">✕</button></div>`;
+`}
+      <button class="btn mini perigo" data-a="excluirLin" data-id="${l.id}" title="Excluir">✕</button>${c.id === 'letras' ? '' : `
+      <div class="lin-tempos"><span class="peq muted">⏱ Impressão</span><input type="text" inputmode="decimal" data-cad="linTempo" value="${fmtIn(l.tempo)}" placeholder="min" title="Minutos de impressão de 1 peça" class="num-p"><span class="peq muted">min</span>
+      <span class="peq muted" style="margin-left:10px">✋ Acabamento</span><input type="text" inputmode="decimal" data-cad="linAcab" value="${fmtIn(l.acab)}" placeholder="min" title="Minutos de acabamento" class="num-p"><span class="peq muted">min</span></div>`}</div>`;
   }
   h += `</div>${c.linhas.length ? '' : '<p class="muted">Nenhum item ainda.</p>'}</div>`;
   return h;
@@ -4131,4 +4133,4 @@ iniciarNuvem();
 </body>
 </html>
 
-<!-- ordem alfabética + tempo de impressão -->
+<!-- tempos na linha de baixo -->

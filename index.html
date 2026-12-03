@@ -178,6 +178,7 @@ table.lista td{padding:8px;border-bottom:1px solid #f1ecf6;vertical-align:middle
 /* Cadastros */
 .lin-cad{display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid #f1ecf6;flex-wrap:wrap}
 .lin-cad input[type=text]{flex:1;min-width:120px}
+.lin-cad input.num-p{flex:0 0 60px;width:60px;min-width:0;padding:9px 6px;text-align:center}
 .grid-linhas{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:0 16px}
 input[type=color]{width:42px;height:38px;border:1.5px solid var(--borda);border-radius:8px;padding:2px;background:#fff}
 
@@ -1885,15 +1886,17 @@ function telaCadastros() {
   }
   if (c.id === 'letras') h += `<div class="linha-btns" style="margin-bottom:12px;align-items:end;background:#faf7fd;padding:10px;border-radius:10px">
       <label class="mini-campo">Peso de cada letra (g)<input type="text" inputmode="decimal" data-cad="catPeso" value="${fmtIn(c.peso)}" placeholder="?"></label>
+      <label class="mini-campo">Impressão de cada (min)<input type="text" inputmode="decimal" data-cad="catTempo" value="${fmtIn(c.tempo)}" placeholder="?"></label>
       <label class="mini-campo">Acabamento de cada (min)<input type="text" inputmode="decimal" data-cad="catAcab" value="${fmtIn(c.acab)}" placeholder="0"></label>
       <span class="peq muted">Usados na aba Impressão para dividir o custo.</span></div>`;
-  else if (c.linhas.length) h += `<p class="peq muted">Ao lado de cada item: <b>peso de 1 peça (g)</b> e <b>minutos de acabamento</b>, usados na aba Impressão. Também são preenchidos sozinhos quando você registra uma impressão.</p>`;
+  else if (c.linhas.length) h += `<p class="peq muted">Ao lado de cada item: <b>peso de 1 peça (g)</b>, <b>minutos de impressão de 1 peça</b> (⏱) e <b>minutos de acabamento</b> (✋), usados na aba Impressão. Também são preenchidos sozinhos quando você registra uma impressão.</p>`;
   h += `<div class="linha-btns" style="margin-bottom:10px"><input type="text" id="novaLinha" placeholder="${c.id === 'letras' ? 'ex.: &  ou  ♥' : 'ex.: Caixeta grande'}" style="flex:1;max-width:320px">
     <button class="btn mini prim" data-a="novaLinha">+ Adicionar</button></div><div class="grid-linhas"${c.id === 'letras' ? '' : ' style="grid-template-columns:repeat(auto-fill,minmax(330px,1fr))"'}>`;
   for (const l of c.linhas) {
     h += `<div class="lin-cad" data-lin="${l.id}"><input type="text" value="${esc(l.nome)}" data-cad="linNome" aria-label="Nome">${c.id === 'letras' ? '' : `
-      <input type="text" inputmode="decimal" data-cad="linPeso" value="${fmtIn(l.peso)}" placeholder="g" title="Peso de 1 peça (g)" style="width:58px;flex:0 0 58px"><span class="peq muted">g</span>
-      <input type="text" inputmode="decimal" data-cad="linAcab" value="${fmtIn(l.acab)}" placeholder="min" title="Minutos de acabamento" style="width:58px;flex:0 0 58px"><span class="peq muted">min</span>`}
+      <input type="text" inputmode="decimal" data-cad="linPeso" value="${fmtIn(l.peso)}" placeholder="g" title="Peso de 1 peça (g)" class="num-p"><span class="peq muted">g</span>
+      <input type="text" inputmode="decimal" data-cad="linTempo" value="${fmtIn(l.tempo)}" placeholder="min" title="Minutos de impressão de 1 peça" class="num-p"><span class="peq muted" title="impressão">⏱</span>
+      <input type="text" inputmode="decimal" data-cad="linAcab" value="${fmtIn(l.acab)}" placeholder="min" title="Minutos de acabamento" class="num-p"><span class="peq muted" title="acabamento">✋</span>`}
       <button class="btn mini perigo" data-a="excluirLin" data-id="${l.id}" title="Excluir">✕</button></div>`;
   }
   h += `</div>${c.linhas.length ? '' : '<p class="muted">Nenhum item ainda.</p>'}</div>`;
@@ -1997,6 +2000,7 @@ const semAcento = s => String(s || '').toLowerCase().normalize('NFD').replace(/[
 
 const pesoPadrao = (c, l) => l.peso ?? c.peso ?? null;
 const acabPadrao = (c, l) => l.acab ?? c.acab ?? null;
+const tempoPadrao = (c, l) => l.tempo ?? c.tempo ?? null;
 
 /* Garante que dados antigos tenham tudo o que a Fase 2 usa */
 function normalizar(st) {
@@ -2053,7 +2057,7 @@ function sugerirRolo(co) {
 }
 
 /* ---------- editor de linhas (usado em Movimentos e na Mesa) ---------- */
-const novaLinha = () => ({ cat: UI.ultCat || 'letras', lin: '', col: '', q: '1', peso: '', acab: '' });
+const novaLinha = () => ({ cat: UI.ultCat || 'letras', lin: '', col: '', q: '1', peso: '', tempo: '', acab: '' });
 const novaMesa = () => ({ linhas: [novaLinha()], rolos: [{ rolo: '', g: '' }], h: '', min: '', dia: '', obs: '' });
 const novoMov = () => ({ tipo: 'saida', dia: '', linhas: [novaLinha()], obs: '', palavra: '', palCol: '' });
 const formDe = f => f === 'mesa' ? UI.mesa : UI.mov;
@@ -2073,6 +2077,7 @@ function editorLinhas(form) {
       <label class="mini-campo">Cor<select ${d} data-c="col" ${l ? '' : 'disabled'}>${!co ? `<option value="">— cor —</option>` : ''}${cols.map(x => `<option value="${x.id}" ${x.id === ln.col ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}</select></label>
       <label class="mini-campo">Qtd<input type="text" inputmode="numeric" ${d} data-c="q" value="${esc(ln.q)}" style="width:60px"></label>
       ${mesa ? `<label class="mini-campo">Peso de 1 peça (g)<input type="text" inputmode="decimal" ${d} data-c="peso" value="${esc(ln.peso)}" placeholder="?"></label>
+      <label class="mini-campo">Impressão de 1 (min)<input type="text" inputmode="decimal" ${d} data-c="tempo" value="${esc(ln.tempo ?? '')}" placeholder="?"></label>
       <label class="mini-campo">Acabamento (min)<input type="text" inputmode="decimal" ${d} data-c="acab" value="${esc(ln.acab)}" placeholder="0"></label>` : ''}
       ${co ? `<span class="peq muted ed-tem">${amostra(co, c.id === 'letras' ? l.nome : '')} tem ${Q[chave(c.id, l.id, co.id)] || 0}</span>` : ''}
       <button class="btn mini borda" data-a="edRemover" data-ed="${form}" data-i="${i}" title="Tirar esta linha">✕</button></div>`;
@@ -2089,7 +2094,7 @@ function mudarLinha(t) {
     if (l) {
       const cols = c.colunas.filter(co => ativo(c, l.id, co.id));
       if (cols.length === 1) ln.col = cols[0].id;
-      ln.peso = fmtIn(pesoPadrao(c, l)); ln.acab = fmtIn(acabPadrao(c, l));
+      ln.peso = fmtIn(pesoPadrao(c, l)); ln.tempo = fmtIn(tempoPadrao(c, l)); ln.acab = fmtIn(acabPadrao(c, l));
     }
   }
   gravarUI();
@@ -2118,7 +2123,7 @@ function addPalavra(form) {
     const n = cont[l.id]; if (!n) continue;
     const ex = f.linhas.find(x => x.cat === 'letras' && x.lin === l.id && x.col === col);
     if (ex) ex.q = String(num(ex.q) + n);
-    else f.linhas.push({ cat: 'letras', lin: l.id, col, q: String(n), peso: fmtIn(pesoPadrao(L, l)), acab: fmtIn(acabPadrao(L, l)) });
+    else f.linhas.push({ cat: 'letras', lin: l.id, col, q: String(n), peso: fmtIn(pesoPadrao(L, l)), tempo: fmtIn(tempoPadrao(L, l)), acab: fmtIn(acabPadrao(L, l)) });
   }
   if (!f.linhas.length) f.linhas.push(novaLinha());
   f.palavra = ''; gravarUI(); render();
@@ -2234,7 +2239,7 @@ function calcMesa(m) {
     if (!co) { out.erros.push(`Escolha a cor de ${l ? l.nome : 'uma peça'}.`); continue; }
     const q = Math.round(num(ln.q));
     if (!(q > 0)) { out.erros.push(`${nomeItem(c, l, co)}: quantidade inválida.`); continue; }
-    out.linhas.push({ c, l, co, k: chave(c.id, l.id, co.id), q, peso: num(ln.peso), acab: num(ln.acab), temAcab: String(ln.acab).trim() !== '' });
+    out.linhas.push({ c, l, co, k: chave(c.id, l.id, co.id), q, peso: num(ln.peso), tempo: num(ln.tempo), acab: num(ln.acab), temAcab: String(ln.acab).trim() !== '' });
   }
   out.pecas = out.linhas.reduce((s, x) => s + x.q, 0);
   out.pesoPecas = out.linhas.reduce((s, x) => s + x.peso * x.q, 0);
@@ -2256,6 +2261,8 @@ function calcMesa(m) {
       (multi.length ? ': ' + multi.map(x => `${esc(nomeItem(x.c, x.l, x.co))} → ${fmtN(x.peso, 2)} ÷ ${x.q} = <b>${fmtN(x.peso / x.q, 2)} g</b>`).join('; ') : '') + '.');
   }
   out.h = num(m.h) + num(m.min) / 60;
+  // tempo em branco: soma Qtd × "Impressão de 1" de cada peça
+  if (!(out.h > 0) && out.linhas.length && out.linhas.every(x => x.tempo > 0)) { out.h = out.linhas.reduce((s, x) => s + x.tempo * x.q, 0) / 60; out.hAuto = true; }
   let soma = 0, gs = 0;
   for (const r of out.rolos) if (r.g > 0) { soma += r.g * ((r.r && r.r.precoKg) || P.kg); gs += r.g; }
   out.precoKg = gs > 0 ? soma / gs : P.kg;
@@ -2263,7 +2270,7 @@ function calcMesa(m) {
   for (const x of out.linhas) {
     // parte desta peça na mesa = peso dela ÷ peso de todas as peças
     const parte = out.pesoPecas > 0 && x.peso > 0 ? x.peso / out.pesoPecas : (out.linhas.length === 1 ? 1 / x.q : 0);
-    x.g = parte * out.gTotal; x.h = parte * out.h;
+    x.g = parte * out.gTotal; x.h = out.hAuto ? x.tempo / 60 : parte * out.h;
     x.fil = x.g / 1000 * out.precoKg;
     x.ene = x.h * (P.W / 1000) * P.kwh;
     x.desg = x.h * desgH;
@@ -2284,7 +2291,7 @@ function telaImpressao() {
     <div class="linha-btns" style="margin-top:8px"><button class="btn mini borda" data-a="edAdd" data-ed="mesa">+ Outra peça</button>
     <button class="btn mini borda" data-a="mesaDaLista">Puxar da lista “O que imprimir”</button></div>
     ${ajudaPalavra('mesa')}
-    <p class="peq muted">O peso e o acabamento ficam guardados: na próxima vez já aparecem preenchidos.</p></div>`;
+    <p class="peq muted">O peso, o tempo de impressão e o acabamento de 1 peça ficam guardados: na próxima vez já aparecem preenchidos. Também dá para colocar em <b>Estoque › Cadastros</b>.</p></div>`;
   h += `<div class="cartao"><h2>2. Filamento e tempo (do fatiador)</h2>
     ${temRolos ? '' : `<p class="peq aviso amarelo">Você ainda não cadastrou rolos. Dá para calcular o custo assim mesmo; para o sistema descontar do rolo, cadastre-os na aba <a href="#" data-a="vista" data-v="filamentos">Filamentos</a>.</p>`}
     ${m.rolos.map((r, i) => `<div class="ed-linha">
@@ -2292,9 +2299,9 @@ function telaImpressao() {
       <label class="mini-campo">Gramas usados<input type="text" inputmode="decimal" data-mr="${i}" data-c="g" value="${esc(r.g)}" placeholder="${m.rolos.length === 1 ? 'auto' : 'g'}" style="width:90px"></label>
       ${m.rolos.length > 1 ? `<button class="btn mini borda" data-a="mesaRoloRem" data-i="${i}">✕</button>` : ''}</div>`).join('')}
     <div class="linha-btns" style="margin-top:8px"><button class="btn mini borda" data-a="mesaRoloAdd">+ Outro rolo (outra cor)</button></div>
-    <p class="peq muted">Use o total de filamento da mesa <b>com a purga</b>. Com um rolo só, se deixar em branco, uso a soma do peso das peças.</p>
+    <p class="peq muted">Use o total de filamento da mesa <b>com a purga</b>. Com um rolo só, se deixar em branco, uso a soma do peso das peças. <b>Tempo em branco</b> = soma de Qtd × “Impressão de 1” de cada peça.</p>
     <div class="linha-btns" style="align-items:end;margin-top:10px">
-      <label class="mini-campo">Tempo: horas<input type="text" inputmode="numeric" data-mf="h" value="${esc(m.h)}" style="width:70px"></label>
+      <label class="mini-campo">Tempo: horas<input type="text" inputmode="numeric" data-mf="h" value="${esc(m.h)}" placeholder="auto" style="width:70px"></label>
       <label class="mini-campo">minutos<input type="text" inputmode="numeric" data-mf="min" value="${esc(m.min)}" style="width:70px"></label>
       <label class="mini-campo">Data<input type="date" data-mf="dia" value="${m.dia || hojeISO()}" max="${hojeISO()}" style="width:auto"></label>
       <label class="mini-campo" style="flex:1;min-width:180px">Observação (opcional)<input type="text" data-mf="obs" value="${esc(m.obs)}" style="width:100%"></label></div></div>`;
@@ -2314,14 +2321,14 @@ function htmlMesaRes() {
   if (P.exemplo) h += `<div class="aviso amarelo peq">⚠️ A conta está usando os <b>valores de exemplo da planilha</b> (filamento, energia, hora de trabalho…). Troque pelos seus em “Valores usados no custo”, mais abaixo.</div>`;
   const semTempo = !(r.h > 0);
   const purga = r.gTotal - r.pesoPecas;
-  h += `<p class="peq muted">Mesa: <b>${fmtN(r.gTotal, 1)} g</b> de filamento · <b>${semTempo ? 'tempo não informado' : fmtHoras(r.h)}</b> · filamento a ${fmtR(r.precoKg)}/kg
+  h += `<p class="peq muted">Mesa: <b>${fmtN(r.gTotal, 1)} g</b> de filamento · <b>${semTempo ? 'tempo não informado' : fmtHoras(r.h)}</b>${r.hAuto ? ' (somado do tempo de cada peça)' : ''} · filamento a ${fmtR(r.precoKg)}/kg
     ${r.pesoPecas > 0 && purga > 0.05 ? ` · peças ${fmtN(r.pesoPecas, 1)} g + purga/sobra ${fmtN(purga, 1)} g (dividida entre as peças)` : ''}</p>`;
   h += `<table class="lista"><thead><tr><th>Peça</th><th style="text-align:right">Qtd</th><th style="text-align:right">Filamento</th><th style="text-align:right">Tempo</th><th style="text-align:right">Custo de 1</th><th style="text-align:right">Total</th></tr></thead><tbody>` +
     r.linhas.map(x => `<tr><td><span style="display:inline-flex;gap:8px;align-items:center">${amostra(x.co, x.c.id === 'letras' ? x.l.nome : '')}${esc(nomeItem(x.c, x.l, x.co))}</span></td>
       <td style="text-align:right">${x.q}</td><td style="text-align:right">${fmtN(x.g, 2)} g</td><td style="text-align:right">${semTempo ? '—' : fmtHoras(x.h)}</td>
       <td style="text-align:right"><b>${fmtR(x.custo)}</b></td><td style="text-align:right">${fmtR(x.custo * x.q)}</td></tr>`).join('') +
     `</tbody><tfoot><tr><td><b>Total da mesa</b></td><td style="text-align:right"><b>${r.pecas}</b></td><td style="text-align:right">${fmtN(r.gTotal, 1)} g</td><td></td><td></td><td style="text-align:right"><b>${fmtR(r.total)}</b></td></tr></tfoot></table>`;
-  if (semTempo) h += `<p class="peq aviso amarelo" style="margin-top:10px">Sem o tempo de impressão, a conta fica sem energia e desgaste da impressora. Coloque o tempo que o fatiador mostrou.</p>`;
+  if (semTempo) h += `<p class="peq aviso amarelo" style="margin-top:10px">Sem o tempo de impressão, a conta fica sem energia e desgaste da impressora. Coloque o tempo que o fatiador mostrou, ou a “Impressão de 1 (min)” de cada peça (aí eu somo sozinho).</p>`;
   const x = r.linhas[0];
   h += `<details style="margin-top:10px"><summary class="peq">Ver a conta de 1 ${esc(nomeItem(x.c, x.l, x.co))}</summary><div class="hist peq" style="margin-top:6px">
     <div><span style="flex:1">Filamento: ${fmtN(x.g, 3)} g ÷ 1000 × ${fmtR(r.precoKg)}</span><b>${fmtR(x.fil)}</b></div>
@@ -2387,13 +2394,14 @@ async function registrarImpressao(m, rapido) {
       const dono = x.c.id === 'letras' && x.l.peso == null ? x.c : x.l; // nas letras o peso vale para todas
       if (x.peso > 0) dono.peso = x.peso;
       if (x.temAcab) (x.c.id === 'letras' && x.l.acab == null ? x.c : x.l).acab = x.acab;
+      if (x.tempo > 0) (x.c.id === 'letras' && x.l.tempo == null ? x.c : x.l).tempo = x.tempo;
       if (temCusto) S.custos[x.k] = { v: x.custo, t, imp: id };
     }
     for (const ro of tirar) S.filmovs.push({ id: uid(), t, rolo: ro.rolo, g: -ro.g, tipo: 'impressao', obs, imp: id });
     S.impressoes.push({
       id, num: numero, t, obs: (m.obs || '').trim(), gTotal: r.gTotal, h: r.h, precoKg: r.precoKg, total: temCusto ? r.total : null,
       rolos: r.rolos.filter(x => x.g > 0).map(x => ({ rolo: x.rolo, g: x.g })),
-      linhas: r.linhas.map(x => ({ k: x.k, nome: nomeItem(x.c, x.l, x.co), q: x.q, peso: x.peso, acab: x.acab, g: x.g, h: x.h, custo: temCusto ? x.custo : null }))
+      linhas: r.linhas.map(x => ({ k: x.k, nome: nomeItem(x.c, x.l, x.co), q: x.q, peso: x.peso, tempo: x.tempo || null, acab: x.acab, g: x.g, h: x.h, custo: temCusto ? x.custo : null }))
     });
   });
   if (velha) { S.impressoes.sort((a, b) => (a.num || 0) - (b.num || 0)); gravar(); toast(`Impressão nº ${numero} corrigida`, true); return true; }
@@ -2403,7 +2411,7 @@ async function registrarImpressao(m, rapido) {
 /* Editar impressão: carrega a impressão na mesa; ao registrar, a antiga é trocada pela nova (mesmo número) */
 function editarImpressao(id) {
   const i = S.impressoes.find(x => x.id === id); if (!i) return;
-  const linhas = i.linhas.map(x => { const a = acharPorChave(x.k); return a ? { cat: a.c.id, lin: a.l.id, col: a.co.id, q: String(x.q), peso: x.peso ? fmtIn(x.peso) : '', acab: x.acab ? fmtIn(x.acab) : '' } : null; }).filter(Boolean);
+  const linhas = i.linhas.map(x => { const a = acharPorChave(x.k); return a ? { cat: a.c.id, lin: a.l.id, col: a.co.id, q: String(x.q), peso: x.peso ? fmtIn(x.peso) : '', tempo: x.tempo ? fmtIn(x.tempo) : '', acab: x.acab ? fmtIn(x.acab) : '' } : null; }).filter(Boolean);
   const hh = Math.floor(i.h || 0), mm = Math.round(((i.h || 0) - hh) * 60);
   UI.mesa = { linhas: linhas.length ? linhas : [novaLinha()], rolos: (i.rolos || []).length ? i.rolos.map(x => ({ rolo: x.rolo, g: fmtIn(x.g) })) : [{ rolo: '', g: '' }],
     h: i.h ? String(hh) : '', min: i.h ? String(mm) : '', dia: (i.t || '').slice(0, 10), obs: i.obs || '', editando: i.id };
@@ -2446,7 +2454,7 @@ function mesaDaLista() {
     const sug = Math.max(1, i.min - i.q);
     const ex = m.linhas.find(x => x.cat === i.c.id && x.lin === i.l.id && x.col === i.co.id);
     if (ex) ex.q = String(Math.max(num(ex.q), sug));
-    else m.linhas.push({ cat: i.c.id, lin: i.l.id, col: i.co.id, q: String(sug), peso: fmtIn(pesoPadrao(i.c, i.l)), acab: fmtIn(acabPadrao(i.c, i.l)) });
+    else m.linhas.push({ cat: i.c.id, lin: i.l.id, col: i.co.id, q: String(sug), peso: fmtIn(pesoPadrao(i.c, i.l)), tempo: fmtIn(tempoPadrao(i.c, i.l)), acab: fmtIn(acabPadrao(i.c, i.l)) });
   }
   gravarUI();
   toast(plural(lista.length, 'item foi para a mesa', 'itens foram para a mesa') + '. Tire o que não couber.');
@@ -2459,7 +2467,8 @@ function abrirImprimiRapido(k, n) {
   abrirDialogo(`<div class="dlg-corpo"><div style="display:flex;gap:12px;align-items:center">${amostra(co, c.id === 'letras' ? l.nome : '', true)}<h2 style="margin:0">Imprimi ${esc(nomeItem(c, l, co))}</h2></div>
     <div class="linha-btns" style="margin-top:14px;align-items:end">
       <label class="mini-campo">Quantas?<input id="rq" type="text" inputmode="numeric" value="${n}" style="width:80px"></label>
-      <label class="mini-campo">Peso de 1 (g)<input id="rp" type="text" inputmode="decimal" value="${fmtIn(pesoPadrao(c, l))}" placeholder="?" style="width:80px"></label></div>
+      <label class="mini-campo">Peso de 1 (g)<input id="rp" type="text" inputmode="decimal" value="${fmtIn(pesoPadrao(c, l))}" placeholder="?" style="width:80px"></label>
+      <label class="mini-campo">Impressão de 1 (min)<input id="rt" type="text" inputmode="decimal" value="${fmtIn(tempoPadrao(c, l))}" placeholder="?" style="width:80px"></label></div>
     <label class="campo"><span>Descontar de qual rolo?</span><select id="rr">${opcoesRolos(sug).replace('— escolha o rolo —', temRolos ? '— escolha o rolo —' : 'nenhum rolo cadastrado')}<option value="__nao" ${!temRolos ? 'selected' : ''}>Não descontar filamento</option></select></label>
     <label class="campo"><span>Gramas usados (com a purga)</span><input id="rg" type="text" inputmode="decimal"></label>
     <p class="peq muted">Em branco = quantidade × peso. Para letras de duas cores ou várias peças juntas, use a aba <b>Impressão</b>: lá dá para dividir entre rolos e ver o custo.</p></div>
@@ -2470,13 +2479,13 @@ function abrirImprimiRapido(k, n) {
   dlg.onclick = async e => {
     const b = e.target.closest('[data-i]'); if (!b) return;
     if (b.dataset.i === 'cancelar') { dlg.close(); dlg.oninput = null; return; }
-    const q = Math.round(num($('#rq').value)), p = num($('#rp').value), rolo = $('#rr').value, g = num($('#rg').value);
+    const q = Math.round(num($('#rq').value)), p = num($('#rp').value), tp = num($('#rt').value), rolo = $('#rr').value, g = num($('#rg').value);
     if (!(q > 0)) return toast('Diga quantas peças.');
     if (!rolo) return toast('Escolha o rolo ou “Não descontar filamento”.');
     if (rolo !== '__nao' && !(g > 0) && !(p > 0)) return toast('Informe o peso da peça ou os gramas usados.');
     dlg.close(); dlg.oninput = null; dlg.onclick = null;
     await registrarImpressao({ dia: '', obs: 'pela lista O que imprimir', h: '', min: '',
-      linhas: [{ cat: c.id, lin: l.id, col: co.id, q: String(q), peso: p > 0 ? String(p) : '', acab: '' }],
+      linhas: [{ cat: c.id, lin: l.id, col: co.id, q: String(q), peso: p > 0 ? String(p) : '', tempo: tp > 0 ? String(tp) : '', acab: fmtIn(acabPadrao(c, l)) }],
       rolos: rolo === '__nao' ? [] : [{ rolo, g: g > 0 ? String(g) : '' }] }, true);
   };
 }
@@ -2744,8 +2753,9 @@ function fichaDe(pid) {
   const tipo = f.tipo || (p && p.c && /revenda/i.test(p.c.nome) ? 'revenda' : 'peca');
   const pesoBase = p && p.c ? (p.l ? pesoPadrao(p.c, p.l) : p.c.peso ?? null) : null;
   const acabBase = p && p.c ? (p.l ? acabPadrao(p.c, p.l) : p.c.acab ?? null) : null;
+  const tempoBase = p && p.c ? (p.l ? tempoPadrao(p.c, p.l) : p.c.tempo ?? null) : null;
   return {
-    tipo, g: f.g ?? pesoBase, h: f.h ?? null, acab: f.acab ?? acabBase, outros: f.outros ?? null,
+    tipo, g: f.g ?? pesoBase, h: f.h ?? (tempoBase != null ? tempoBase / 60 : null), acab: f.acab ?? acabBase, outros: f.outros ?? null,
     emb: f.emb !== false, manual: f.manual ?? null, concorrente: f.concorrente ?? null,
     compra: f.compra ?? null, compraQtd: f.compraQtd ?? 1, frete: f.frete ?? null, freteQtd: f.freteQtd ?? 1, outrosRev: f.outrosRev ?? null
   };
@@ -4047,8 +4057,10 @@ document.addEventListener('change', async e => {
     if (t.dataset.cad === 'linNome' && v && l) acao('renomear ' + l.nome, () => { l.nome = v; });
     const nv = v === '' ? null : Math.max(0, num(v));
     if (t.dataset.cad === 'linPeso' && l) acao('peso de ' + l.nome, () => { l.peso = nv; });
+    if (t.dataset.cad === 'linTempo' && l) acao('tempo de impressão de ' + l.nome, () => { l.tempo = nv; });
     if (t.dataset.cad === 'linAcab' && l) acao('acabamento de ' + l.nome, () => { l.acab = nv; });
     if (t.dataset.cad === 'catPeso') acao('peso das letras', () => { c.peso = nv; });
+    if (t.dataset.cad === 'catTempo') acao('tempo de impressão das letras', () => { c.tempo = nv; });
     if (t.dataset.cad === 'catAcab') acao('acabamento das letras', () => { c.acab = nv; });
     return;
   }
@@ -4118,3 +4130,5 @@ iniciarNuvem();
 </script>
 </body>
 </html>
+
+<!-- ordem alfabética + tempo de impressão -->

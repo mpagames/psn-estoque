@@ -2576,7 +2576,11 @@ async function abrirRolo(id) {
     });
   } else {
     const t = new Date().toISOString();
+    // rolos do MESMO filamento que já acabaram (0 g) são arquivados sozinhos
+    const chaveFil = x => semAcento(x.cor) + '|' + semAcento((x.fab || '').trim() || x.cor);
+    const salAnt = saldosRolos(), vazios = S.rolos.filter(x => !x.arquivado && chaveFil(x) === chaveFil(dados) && (salAnt[x.id] || 0) <= 0);
     acao(plural(qtd, 'rolo novo', 'rolos novos'), () => {
+      for (const x of vazios) x.arquivado = true;
       if (d.fin && preco > 0) S.finLanc.push({ id: 'l' + uid(), tipo: 'sai', data: hojeISO(), desc: plural(qtd, 'rolo', 'rolos') + ' ' + [dados.material, dados.cor, dados.marca].filter(Boolean).join(' '),
         valor: round2(preco * qtd), grupo: 'producao', cat: 'Filamento', forma: '', pago: true, pagoEm: hojeISO() });
       for (let i = 0; i < qtd; i++) {
@@ -2585,7 +2589,7 @@ async function abrirRolo(id) {
         S.filmovs.push({ id: uid(), t, rolo: id, g: peso, tipo: 'novo', obs: 'Rolo novo' });
       }
     });
-    toast(qtd > 1 ? qtd + ' rolos cadastrados' : 'Rolo cadastrado', true);
+    toast((qtd > 1 ? qtd + ' rolos cadastrados' : 'Rolo cadastrado') + (vazios.length ? ' · ' + (vazios.length > 1 ? 'rolos ' : 'rolo ') + vazios.map(x => 'nº ' + x.num).join(', ') + ' (' + ((dados.fab || '').trim() || dados.cor) + ') arquivado' + (vazios.length > 1 ? 's' : '') + ', porque acabou' : ''), true);
   }
 }
 async function usarRolo(id) {

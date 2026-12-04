@@ -2156,7 +2156,7 @@ function cliFicha(id) {
 
 async function cliForm(id, pre) {
   const c = cliPorId(id), v = c || Object.assign({ nome: '', tel: '', cidade: '', uf: '', end: '', bairro: '', cep: '', aniv: '', obs: '' }, pre || {});
-  const cp = (n, rot, ph = '', extra = '') => `<label class="campo"${extra}><span>${rot}</span><input type="text" name="${n}" value="${esc(v[n] || '')}" placeholder="${ph}"${n === 'nome' ? ' required' : ''}${n === 'tel' || n === 'cep' ? ' inputmode="tel"' : ''}></label>`;
+  const cp = (n, rot, ph = '', extra = '') => `<label class="campo"${extra}><span>${rot}</span><input type="text" name="${n}" value="${esc(n === 'tel' ? mascTel(v[n]) : n === 'cep' ? mascCep(v[n]) : v[n] || '')}" placeholder="${ph}"${n === 'nome' ? ' required' : ''}${n === 'tel' || n === 'cep' ? ` inputmode="tel" data-masc="${n}"` : ''}></label>`;
   const d = await formulario(c ? 'Editar cliente' : 'Novo cliente', `
     ${cp('nome', 'Nome', 'ex.: Ana Paula')}
     <div class="linha-btns">${cp('tel', 'Telefone / WhatsApp', '(11) 99999-9999', ' style="flex:1"')}${cp('aniv', 'Aniversário', 'dd/mm', ' style="width:110px"')}</div>
@@ -2189,7 +2189,7 @@ async function cotForm(id, pre) {
   const v = x ? { nome: nomeCot(x), tel: c0 ? c0.tel : '', desc: x.desc || '', valor: x.valor ? fmtIn(x.valor) : '', data: x.data } : Object.assign({ nome: '', tel: '', desc: '', valor: '', data: hojeISO() }, pre || {});
   const d = await formulario(x ? 'Editar cotação' : 'Nova cotação', `
     <div class="linha-btns"><label class="campo" style="flex:1"><span>Cliente</span><input type="text" name="nome" list="dlClientes" value="${esc(v.nome)}" required placeholder="nome"></label>
-      <label class="campo" style="width:170px"><span>Telefone</span><input type="text" name="tel" inputmode="tel" value="${esc(v.tel)}" placeholder="se for cliente novo"></label></div>
+      <label class="campo" style="width:170px"><span>Telefone</span><input type="text" name="tel" inputmode="tel" data-masc="tel" value="${esc(v.tel)}" placeholder="se for cliente novo"></label></div>
     <datalist id="dlClientes">${(S.clientes || []).slice().sort(abc).map(c => `<option value="${esc(c.nome)}">`).join('')}</datalist>
     <label class="campo"><span>O que pediu</span><input type="text" name="desc" value="${esc(v.desc)}" placeholder="ex.: 10 chaveiros com nome para lembrancinha"></label>
     <div class="linha-btns"><label class="campo"><span>Valor (R$)</span><input type="text" name="valor" inputmode="decimal" value="${esc(v.valor)}" style="width:120px"></label>
@@ -2216,6 +2216,11 @@ document.addEventListener('change', e => {
   const t = e.target;
   if (t.dataset.clicfg) { const v = Math.max(1, Math.round(num(t.value) || 3)); acao('aviso de cotação: ' + v + ' dias', () => { S.cfgCli = Object.assign({}, S.cfgCli, { dias: v }); }); }
 });
+/* telefone (11) 98888-7777 e CEP 13000-000 formatados enquanto digita */
+const mascTel = v => { const d = String(v || '').replace(/\D/g, '').slice(0, 11); if (!d) return ''; if (d.length <= 2) return '(' + d; const meio = d.length > 10 ? 5 : 4;
+  return '(' + d.slice(0, 2) + ') ' + d.slice(2, 2 + meio) + (d.length > 2 + meio ? '-' + d.slice(2 + meio) : ''); };
+const mascCep = v => { const d = String(v || '').replace(/\D/g, '').slice(0, 8); return d.length > 5 ? d.slice(0, 5) + '-' + d.slice(5) : d; };
+document.addEventListener('input', e => { const t = e.target; if (!t.dataset.masc) return; const nv = (t.dataset.masc === 'tel' ? mascTel : mascCep)(t.value); if (nv !== t.value) t.value = nv; });
 document.addEventListener('input', e => { const t = e.target; if (t.dataset.clibusca) { UI.cliBusca = t.value; gravarUI(); render(); } });
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-cli]'); if (!b) return;
@@ -4607,4 +4612,4 @@ iniciarNuvem();
 </body>
 </html>
 
-<!-- carretel por marca -->
+<!-- telefone formatado -->

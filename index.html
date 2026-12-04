@@ -1117,8 +1117,8 @@ function finLancamentos() {
   linhas.sort((a, b) => b.data.localeCompare(a.data) || (b.id > a.id ? 1 : -1));
   for (const { l, d } of linhas) {
     if (d) {
-      const n = d.itens.reduce((s, x) => s + x.q, 0);
-      const nomes = d.itens.map(x => { const a = acharPorChave(x.k); return (x.q > 1 ? x.q + '× ' : '') + (a ? nomeItem(a.c, a.l, a.co) : x.k); }).join(', ');
+      const n = pecasDe(d.itens);
+      const nomes = d.itens.map(x => { const a = acharPorChave(x.k); return qtdTxt(x.k, x.q) + (a ? nomeItem(a.c, a.l, a.co) : x.k); }).join(', ');
       h += `<tr style="background:#FBF3FA"><td class="peq muted">${dataBr(d.data)}</td><td><b>🎁 ${esc(d.obs)}</b><br><span class="peq muted">📦 ${esc(nomes)}</span></td>
         <td class="r-esconde peq">Doação<br><span class="muted">não entra no lucro</span></td>
         <td style="text-align:right;font-weight:800;white-space:nowrap;color:#9C4F91">${fmtR(d.custo)}${d.semCusto ? `<br><span class="peq muted" style="font-weight:400">${plural(d.semCusto, 'peça', 'peças')} sem custo</span>` : ''}</td>
@@ -1127,7 +1127,7 @@ function finLancamentos() {
       continue;
     }
     const g = l.tipo === 'ent' ? null : FIN_GRUPOS[l.grupo || 'outras'];
-    h += `<tr><td class="peq muted">${dataBr(l.data)}</td><td><b>${esc(l.desc)}</b>${l.forma || l.itens ? `<br><span class="peq muted">${[l.forma, l.itens && l.itens.length ? '📦 ' + plural(l.itens.reduce((s, x) => s + x.q, 0), 'peça', 'peças') + ' do estoque' : ''].filter(Boolean).map(esc).join(' · ')}</span>` : ''}</td>
+    h += `<tr><td class="peq muted">${dataBr(l.data)}</td><td><b>${esc(l.desc)}</b>${l.forma || l.itens ? `<br><span class="peq muted">${[l.forma, l.itens && l.itens.length ? '📦 ' + plural(pecasDe(l.itens), 'peça', 'peças') + ' do estoque' : ''].filter(Boolean).map(esc).join(' · ')}</span>` : ''}</td>
       <td class="r-esconde peq">${esc(l.cat || '')}${g ? `<br><span class="muted">${esc(g.nome)}</span>` : ''}</td>
       <td style="text-align:right;font-weight:800;white-space:nowrap;color:${l.tipo === 'ent' ? 'var(--ok)' : 'var(--zero)'}">${l.tipo === 'ent' ? '+' : '−'} ${fmtR(l.valor)}</td>
       <td class="r-esconde">${l.tipo === 'sai' && !l.pago ? `<button class="btn mini ok" data-a="finPagar" data-id="${l.id}">✓ Paguei</button>` : `<span class="tag ok">${l.tipo === 'ent' ? 'recebido' : 'pago'}</span>`}</td>
@@ -1279,6 +1279,10 @@ function vendaAbrir(id, doacao, pre) {
   dlg.onchange = e => vendaDigitou(e, true);
   dlg.oncancel = () => { VD = null; };
 }
+/* itens contados em gramas/metros (ex.: palha da embalagem) descontam a quantidade certa, mas contam como 1 item */
+const emUnidade = k => { const a = acharPorChave(k); return !a || unidadeDe(a.c, a.l) === 'un'; };
+const pecasDe = itens => (itens || []).reduce((s, x) => s + (emUnidade(x.k) ? x.q : 1), 0);
+const qtdTxt = (k, q) => { const a = acharPorChave(k); return a && !emUnidade(k) ? comUn(q, a.c, a.l) + ' de ' : q > 1 ? q + '× ' : ''; };
 const dlClientes = () => `<datalist id="dlClientes">${(S.clientes || []).slice().sort(abc).map(c => `<option value="${esc(c.nome)}">`).join('')}</datalist>`;
 const qtdNaVenda = k => VD.itens.filter(x => x.k === k).reduce((s, x) => s + x.q, 0);
 const movsDoacao = id => S.movs.filter(x => x.tipo === 'doacao' && (x.doacao || x.id) === id);
@@ -1302,8 +1306,9 @@ function vendaRender() {
   const linhaItem = (x, i) => { const a = acharPorChave(x.k); if (!a) return '';
     const fica = (Q[x.k] || 0) + qtdOriginal(x.k) - qtdNaVenda(x.k);
     return `<div class="vd-item">${amostra(a.co, a.c.id === 'letras' ? a.l.nome : '')}<div class="vd-nome"><b>${esc(nomeItem(a.c, a.l, a.co))}</b><br><span class="peq ${fica < 0 ? 'neg' : 'muted'}">${esc(a.c.nome)} · no estoque fica ${fica}${fica < 0 ? ' (vai para O que imprimir)' : ''}</span>${trocaCor(x, i, a)}</div>
-      <div class="qtd-mini"><button type="button" data-vd="menos" data-i="${i}">−</button><b>${x.q}</b><button type="button" data-vd="mais" data-i="${i}">+</button></div>
-      ${VD.doacao ? '' : `<input type="text" inputmode="decimal" data-vdp="${i}" value="${esc(x.preco ?? '')}" placeholder="R$ un." title="Preço de 1 (opcional)" style="width:76px">`}
+      ${emUnidade(x.k) ? `<div class="qtd-mini"><button type="button" data-vd="menos" data-i="${i}">−</button><b>${x.q}</b><button type="button" data-vd="mais" data-i="${i}">+</button></div>`
+        : `<label class="peq" style="white-space:nowrap"><input type="text" inputmode="decimal" data-vdq="${i}" value="${fmtIn(x.q)}" style="width:64px;text-align:center"> ${esc(unidadeDe(a.c, a.l))}</label>`}
+      ${VD.doacao || !emUnidade(x.k) ? '' : `<input type="text" inputmode="decimal" data-vdp="${i}" value="${esc(x.preco ?? '')}" placeholder="R$ un." title="Preço de 1 (opcional)" style="width:76px">`}
       <button type="button" class="btn mini borda" data-vd="tirar" data-i="${i}" aria-label="Tirar">✕</button></div>`; };
   if (VD.doacao) { abrirDialogo(`<div class="dlg-corpo vd"><h2>${VD.doaId ? 'Editar doação' : 'Doação'}</h2>
     <p class="peq muted" style="margin-top:-6px">Para peças que você deu de presente ou doou. Elas saem do estoque, mas não entram como venda no financeiro.</p>
@@ -1363,6 +1368,7 @@ function vendaDigitou(e, mudou) {
   const t = e.target;
   if (t.dataset.vf) { VD[t.dataset.vf] = t.value; return; }
   if (t.dataset.vdp != null) { VD.itens[+t.dataset.vdp].preco = t.value; return; }
+  if (t.dataset.vdq != null) { const v = num(t.value); if (v > 0) VD.itens[+t.dataset.vdq].q = v; if (mudou) vendaRender(); return; }
   if (t.dataset.vdc != null && mudou) {   // trocou a cor do switch
     const x = VD.itens[+t.dataset.vdc], a = x && acharPorChave(x.k); if (!a) return;
     const nk = chave(a.c.id, a.l.id, t.value), ex = VD.itens.find(y => y !== x && y.k === nk);
@@ -1414,7 +1420,7 @@ function vendaSalvar() {
     if (!VD.data) return toast('Coloque a data');
     if (!VD.itens.length) return toast('Escolha pelo menos uma peça');
     const t = new Date(VD.data + 'T12:00').toISOString(), para = VD.cliente.trim(), obs = ['Doação' + (para ? ' — ' + para : ''), VD.obs.trim()].filter(Boolean).join(' · ');
-    const itens = VD.itens.map(x => ({ ...x })), n = itens.reduce((s, x) => s + x.q, 0), velha = VD.doaId, id = velha || 'd' + uid();
+    const itens = VD.itens.map(x => ({ ...x })), n = pecasDe(itens), velha = VD.doaId, id = velha || 'd' + uid();
     const antigos = velha ? movsDoacao(velha) : [];
     acao((velha ? 'editar doação de ' : 'doação de ') + plural(n, 'peça', 'peças'), () => {
       if (antigos.length) S.movs = S.movs.filter(x => !antigos.includes(x));   // troca a doação antiga pela nova (mesmo número)
@@ -1428,8 +1434,8 @@ function vendaSalvar() {
   if (!(valor > 0)) { toast('Coloque o valor total recebido'); const el = dlg.querySelector('[data-vf="valor"]'); if (el) el.focus(); return; }
   if (!VD.itens.length && !VD.avulsos.some(x => x.desc)) { toast('Escolha pelo menos uma peça ou um item avulso'); return; }
   const v = VD, t = new Date(v.data + 'T12:00').toISOString();
-  const nPecas = v.itens.reduce((s, x) => s + x.q, 0), avs = v.avulsos.map(x => x.desc).filter(Boolean);
-  const resumo = v.itens.length === 1 ? (() => { const a = acharPorChave(v.itens[0].k); return a ? (v.itens[0].q > 1 ? v.itens[0].q + '× ' : '') + nomeItem(a.c, a.l, a.co) : ''; })()
+  const nPecas = pecasDe(v.itens), avs = v.avulsos.map(x => x.desc).filter(Boolean);
+  const resumo = v.itens.length === 1 ? (() => { const a = acharPorChave(v.itens[0].k); return a ? qtdTxt(v.itens[0].k, v.itens[0].q) + nomeItem(a.c, a.l, a.co) : ''; })()
     : nPecas ? plural(nPecas, 'peça', 'peças') : avs.join(', ');
   const desc = (v.cliente.trim() ? 'Venda — ' + v.cliente.trim() : 'Venda') + (resumo ? ' (' + resumo + ')' : '');
   const dados = { tipo: 'ent', data: v.data, desc, valor, cat: 'Vendas', forma: v.forma.trim(), pago: true, venda: true, cliente: v.cliente.trim(), obs: v.obs.trim(),
@@ -1444,13 +1450,13 @@ function vendaSalvar() {
     if (l) Object.assign(l, dados); else S.finLanc.push(Object.assign({ id }, dados));
     for (const x of dados.itens) S.movs.push({ id: uid(), t, k: x.k, d: -x.q, tipo: 'saida', obs: 'Venda' + (dados.cliente ? ' — ' + dados.cliente : ''), venda: id });
   });
-  const n = dados.itens.reduce((s, x) => s + x.q, 0);
+  const n = pecasDe(dados.itens);
   dlg.close(); VD = null;
   toast(`Venda registrada${n ? ' · ' + plural(n, 'peça saiu', 'peças saíram') + ' do estoque' : ''}`, true);
 }
 async function vendaExcluir(id) {
   const l = S.finLanc.find(x => x.id === id); if (!l) return;
-  const n = (l.itens || []).reduce((s, x) => s + x.q, 0);
+  const n = pecasDe(l.itens);
   dlg.close(); VD = null;
   if (!await confirmar('Excluir venda?', `<b>${esc(l.desc)}</b> — ${fmtR(l.valor)}.${n ? `<br>As <b>${n} peças</b> voltam para o estoque.` : ''} Dá para usar “Desfazer” logo em seguida.`, 'Excluir', true)) return;
   acao('excluir venda', () => { S.finLanc = S.finLanc.filter(x => x !== l); S.movs = S.movs.filter(m => m.venda !== id);
@@ -2046,7 +2052,7 @@ function doacoesDoCli(c) {
     if (m.tipo !== 'doacao' || cliDaDoacao(m) !== c) continue;
     const id = m.doacao || m.id, g = G[id] || (G[id] = { id, data: diaLocal(m.t), obs: String(m.obs || '').split(' · ').slice(1).join(' · '), itens: [], pecas: 0, valor: 0, semValor: 0 });
     const q = -m.d, p = precoVendaK(m.k) ?? custoPecaK(m.k);
-    g.itens.push({ k: m.k, q }); g.pecas += q;
+    g.itens.push({ k: m.k, q }); g.pecas += emUnidade(m.k) ? q : 1;
     if (p == null) g.semValor += q; else g.valor += p * q;
   }
   return Object.values(G).sort((a, b) => b.data.localeCompare(a.data));
@@ -2140,7 +2146,7 @@ function cliFicha(id) {
     <h3 style="margin:14px 0 6px">Compras</h3>
     ${r.V.length ? `<table class="lista"><tbody>${r.V.map(l => `<tr><td class="peq">${fmtDia(l.data)}</td><td>${esc(resumoVenda(l))}${l.entrega ? `<br><span class="peq ${l.entregue ? 'muted' : 'neg'}">${l.entregue ? 'entregue ' + fmtDia(l.entregue) : prazoTxt(l.entrega).t}</span>` : ''}</td><td style="text-align:right">${fmtR(l.valor)}</td></tr>`).join('')}</tbody></table>` : '<p class="peq muted">Nenhuma compra ainda.</p>'}
     <h3 style="margin:14px 0 6px">Doações</h3>
-    ${r.D.length ? `<table class="lista"><tbody>${r.D.map(g => `<tr><td class="peq">${fmtDia(g.data)}</td><td>${esc(g.itens.map(x => (x.q > 1 ? x.q + '× ' : '') + nomeIt(x.k)).join(', '))}</td><td style="text-align:right" class="peq">${g.valor ? '≈ ' + fmtR(g.valor) : ''}</td></tr>`).join('')}</tbody></table>
+    ${r.D.length ? `<table class="lista"><tbody>${r.D.map(g => `<tr><td class="peq">${fmtDia(g.data)}</td><td>${esc(g.itens.map(x => qtdTxt(x.k, x.q) + nomeIt(x.k)).join(', '))}</td><td style="text-align:right" class="peq">${g.valor ? '≈ ' + fmtR(g.valor) : ''}</td></tr>`).join('')}</tbody></table>
       <p class="peq muted">Valor das doações pelo preço de venda das peças (ou pelo custo, quando a peça não tem preço).</p>` : '<p class="peq muted">Nenhuma doação.</p>'}
     ${r.cot.length ? `<h3 style="margin:14px 0 6px">Cotações</h3><table class="lista"><tbody>${r.cot.map(x => `<tr><td class="peq">${fmtDia(x.data)}</td><td>${esc(x.desc || '')}</td><td class="peq">${{ aberta: '💬 em aberto', fechada: '✅ fechou', perdida: '✕ não fechou' }[x.etapa] || ''}</td></tr>`).join('')}</tbody></table>` : ''}
     </div>
@@ -3083,7 +3089,7 @@ async function acaoRolo(a, id) {
 function vendas30() {
   const desde = Date.now() - 30 * 864e5, por = {};
   let total = 0;
-  for (const m of S.movs) if (m.tipo === 'saida' && new Date(m.t) >= desde) { por[m.k] = (por[m.k] || 0) - m.d; total -= m.d; }
+  for (const m of S.movs) if (m.tipo === 'saida' && new Date(m.t) >= desde) { const q = emUnidade(m.k) ? -m.d : 1; por[m.k] = (por[m.k] || 0) + q; total += q; }
   const top = Object.entries(por).map(([k, n]) => ({ x: acharPorChave(k), n })).filter(o => o.x).sort((a, b) => b.n - a.n).slice(0, 6);
   return { total, top };
 }
@@ -4583,4 +4589,4 @@ iniciarNuvem();
 </body>
 </html>
 
-<!-- clientes e pedidos -->
+<!-- itens em gramas contam como 1 -->

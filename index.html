@@ -2384,6 +2384,7 @@ function normalizar(st) {
   st.perdas = st.perdas || [];
   st.planoImp = st.planoImp || {};
   st.clientes = st.clientes || [];
+  st.carreteis = st.carreteis || {};
   st.cotacoes = st.cotacoes || [];
   st.cfgCli = st.cfgCli || { dias: 3 };
   for (const c of st.categorias || []) if (Array.isArray(c.colunas) && !c.colunas.length) c.colunas.push({ id: 'c' + uid(), nome: 'Única', base: '', letra: '', hex1: '#E4D9F2', hex2: '' });   // O que imprimir: k -> 'urgente' | 'depois' | 'nao'
@@ -2910,6 +2911,22 @@ function abrirImprimiRapido(k, n) {
 }
 
 /* ---------- FILAMENTOS ---------- */
+/* peso do carretel vazio de cada marca (usado no "Pesei") */
+const marcasRolos = () => { const m = new Map(); for (const r of S.rolos) { const n = String(r.marca || '').trim(); if (n && !m.has(semAc(n))) m.set(semAc(n), n); } return [...m.entries()].sort((a, b) => a[1].localeCompare(b[1], 'pt-BR')); };
+const carretelMarca = marca => { const x = (S.carreteis || {})[semAc(marca)]; return x && x.g > 0 ? x.g : null; };
+const carretelDe = r => carretelMarca(r.marca) ?? (r.carretel > 0 ? r.carretel : null);
+function htmlCarreteis() {
+  const M = marcasRolos(); if (!M.length) return '';
+  const falta = M.filter(([k, n]) => !carretelMarca(n)).length;
+  return `<details class="cartao"${falta ? ' open' : ''}><summary>⚖️ <b>Peso do carretel vazio por marca</b> <span class="peq muted">${falta ? `(${plural(falta, 'marca sem peso', 'marcas sem peso')})` : '(todas preenchidas)'}</span></summary>
+    <p class="peq muted">Pese um carretel vazio de cada marca e coloque aqui. No <b>Pesei</b>, o sistema desconta esse peso sozinho (você coloca o peso da balança com o rolo).</p>
+    <div class="linha-btns" style="gap:14px">${M.map(([k, n]) => `<label class="mini-campo">${esc(n)}<span style="display:inline-flex;gap:4px;align-items:center"><input type="text" inputmode="decimal" data-carr="${esc(n)}" value="${fmtIn(carretelMarca(n))}" placeholder="?" style="width:80px"> g</span></label>`).join('')}</div></details>`;
+}
+document.addEventListener('change', e => {
+  const t = e.target; if (!t.dataset.carr) return;
+  const n = t.dataset.carr, v = num(t.value);
+  acao('carretel ' + n + (v > 0 ? ': ' + fmtN(v, 0) + ' g' : ''), () => { S.carreteis = Object.assign({}, S.carreteis); if (v > 0) S.carreteis[semAc(n)] = { nome: n, g: v }; else delete S.carreteis[semAc(n)]; });
+});
 function telaFilamentos() {
   const sal = saldosRolos();
   const at = S.rolos.filter(r => !r.arquivado), arq = S.rolos.filter(r => r.arquivado);
@@ -2918,6 +2935,7 @@ function telaFilamentos() {
   let h = `<div class="cartao"><div class="linha-btns" style="justify-content:space-between"><div><h2 style="margin:0">Rolos de filamento</h2>
     <span class="peq muted">O filamento sai sozinho do rolo quando você registra uma impressão.</span></div><button class="btn prim" data-a="roloNovo">+ Novo rolo</button></div>
     <div class="linha-btns" style="margin-top:12px"><span class="peq">Avisar quando um rolo tiver menos de</span><input type="text" inputmode="numeric" id="filAviso" value="${S.config.filAviso}" style="width:80px"><span class="peq">g <span class="muted">(cada rolo pode ter o seu)</span></span></div></div>`;
+  h += htmlCarreteis();
   if (!at.length) h += `<div class="cartao muted">Nenhum rolo cadastrado. Toque em <b>+ Novo rolo</b>. Dica: escreva o número do rolo (nº 1, nº 2…) num adesivo no carretel para saber qual é qual.</div>`;
   else {
     const porCor = {};
@@ -3049,14 +3067,14 @@ async function pesarRolo(id) {
   const r = S.rolos.find(x => x.id === id), atual = saldosRolos()[id] || 0;
   const d = await formulario('Pesei o rolo nº ' + r.num, `<p class="peq">Coloque o rolo na balança. O sistema tira o peso do carretel vazio.</p>
     <div class="linha-btns"><label class="campo"><span>Peso na balança (g)</span><input type="text" inputmode="decimal" name="bal" required style="width:120px"></label>
-    <label class="campo"><span>Carretel vazio (g)</span><input type="text" inputmode="decimal" name="car" value="${fmtIn(r.carretel ?? 250)}" style="width:120px"></label></div>
-    <p class="peq muted">O carretel vazio costuma pesar entre 150 e 250 g. Se tiver um vazio da mesma marca, pese para saber o valor certo (fica guardado).
+    <label class="campo"><span>Carretel vazio (g)</span><input type="text" inputmode="decimal" name="car" value="${fmtIn(carretelDe(r) ?? 250)}" style="width:120px"></label></div>
+    <p class="peq muted">${carretelDe(r) ? `Carretel da marca <b>${esc(r.marca)}</b>: ${fmtN(carretelDe(r), 0)} g (guardado em Filamentos).` : 'O carretel vazio costuma pesar entre 150 e 250 g. Se tiver um vazio da mesma marca, pese para saber o valor certo (fica guardado para a marca).'}
     Se você já sabe quanto filamento sobrou, coloque esse número na balança e 0 no carretel.</p><p class="peq">Agora o sistema acha que sobrou <b>${fmtN(atual, 0)} g</b>.</p>`, 'Corrigir');
   if (!d) return;
   const car = num(d.car), sobrou = Math.max(0, num(d.bal) - car);
   if (!(num(d.bal) > 0)) return toast('Digite o peso da balança.');
   acao('pesei rolo nº ' + r.num, () => {
-    r.carretel = car;
+    if (car > 0 && String(r.marca || '').trim()) { S.carreteis = Object.assign({}, S.carreteis); S.carreteis[semAc(r.marca)] = { nome: r.marca.trim(), g: car }; }
     const dif = sobrou - atual;
     if (Math.abs(dif) > 0.001) S.filmovs.push({ id: uid(), t: new Date().toISOString(), rolo: id, g: dif, tipo: 'pesagem', obs: `Pesei: sobrou ${fmtN(sobrou, 0)} g (era ${fmtN(atual, 0)} g)` });
   });
@@ -4589,4 +4607,4 @@ iniciarNuvem();
 </body>
 </html>
 
-<!-- itens em gramas contam como 1 -->
+<!-- carretel por marca -->

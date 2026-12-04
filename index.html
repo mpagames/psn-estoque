@@ -848,7 +848,11 @@ function acharPorChave(k) {
   if (!l || !co) return null;
   return { c, l, co };
 }
-const nomeItem = (c, l, co) => (c.id === 'letras' ? 'Letra ' : '') + l.nome + (co.nome === 'Única' ? '' : ' · ' + co.nome);
+/* peças de cor "Única" (projetos, encomendas): as cores ficam no quadro 🎨 da própria peça */
+const soUnica = (c, l) => c.id !== 'letras' && !c.colunas.some(co => co.nome !== 'Única' && (!l || ativo(c, l.id, co.id)));
+const coresFixas = l => !l || !Array.isArray(l.partes) || l.partes.some(p => String(p.cor || '')[0] === '@') ? '' : [...new Set(l.partes.map(p => p.cor).filter(Boolean))].join(' + ');
+const nomeCor = (c, l, co) => co.nome === 'Única' ? coresFixas(l) : co.nome;
+const nomeItem = (c, l, co) => (c.id === 'letras' ? 'Letra ' : '') + l.nome + (nomeCor(c, l, co) ? ' · ' + nomeCor(c, l, co) : '');
 
 /* Amostra visual da cor/combinação */
 function amostra(co, texto, grande) {
@@ -1708,7 +1712,7 @@ function telaPainel(itens) {
   else {
     h += `<table class="lista"><tbody>` + urg.map(i => `<tr>
       <td style="width:46px">${amostra(i.co, i.c.id === 'letras' ? i.l.nome : '')}</td>
-      <td><b>${esc(i.l.nome)}</b> <span class="muted peq">${esc(i.co.nome === 'Única' ? i.c.nome : i.co.nome)}</span></td>
+      <td><b>${esc(i.l.nome)}</b> <span class="muted peq">${esc(i.co.nome === 'Única' ? (coresFixas(i.l) || i.c.nome) : i.co.nome)}</span></td>
       <td style="text-align:right"><span class="tag ${i.st}">${i.q <= 0 ? 'acabou' : 'tem ' + i.q}</span></td></tr>`).join('') + `</tbody></table>
       <div style="margin-top:10px"><button class="btn mini" data-a="vista" data-v="imprimir">Ver a lista completa →</button></div>`;
   }
@@ -1806,7 +1810,7 @@ function gradeCategoria(c) {
         <button class="mais" data-a="mais" aria-label="Pôr 1">+</button></div></td>`;
     }
     if (UI.situacao !== 'todos' && !tem) continue;
-    linhasHtml += `<tr><th class="fixa${longo ? ' longo' : ''}">${esc(l.nome)}</th>${tds}<td class="total">${tot}</td></tr>`;
+    linhasHtml += `<tr><th class="fixa${longo ? ' longo' : ''}">${esc(l.nome)}${soUnica(c, l) && coresFixas(l) ? `<br><span class="muted peq" style="font-weight:400">${esc(coresFixas(l))}</span>` : ''}</th>${tds}<td class="total">${tot}</td></tr>`;
   }
   if (!linhasHtml) return '';
   const totalGeral = Object.values(somaCol).reduce((a, b) => a + b, 0);
@@ -1840,7 +1844,7 @@ function ordenarUrgencia(lista) {
 }
 function celulaItemImp(i) {
   const pl = planoDe(i.k);
-  return `<div style="display:flex;gap:10px;align-items:center">${amostra(i.co, i.c.id === 'letras' ? i.l.nome : '')}<div><b>${esc(i.l.nome)}</b><br><span class="muted peq">${esc(i.co.nome === 'Única' ? '' : i.co.nome)}</span>
+  return `<div style="display:flex;gap:10px;align-items:center">${amostra(i.co, i.c.id === 'letras' ? i.l.nome : '')}<div><b>${esc(i.l.nome)}</b><br><span class="muted peq">${esc(nomeCor(i.c, i.l, i.co))}</span>
     <div class="plano-btns nao-imprimir">${PLANOS.map(([id, n, curto]) => `<button class="plano ${pl === id ? 'ativo ' + id : ''}" data-a="plano" data-k="${esc(i.k)}" data-p="${id}" title="${pl === id ? 'Tirar a marcação' : n}">${curto}</button>`).join('')}</div></div></div>`;
 }
 function telaImprimir(itens) {
@@ -1984,7 +1988,7 @@ ${comprado(c, l) ? '' : `
         <span class="peq muted" style="margin-left:6px">Contar em</span><select data-cad="linUnidade">${UNIDADES.map(([u, n]) => `<option value="${u}" ${unidadeDe(c, l) === u ? 'selected' : ''}>${n}</option>`).join('')}</select></div>` : `<div class="lin-tempos"><select data-cad="linOrigem" title="Como você consegue esta peça" style="max-width:130px"><option value="imprimo" selected>🖨️ imprimo</option><option value="compro">🛒 compro pronto</option></select>
       <span class="peq muted">⏱ Impressão</span><input type="text" inputmode="decimal" data-cad="linTempo" value="${fmtIn(l.tempo)}" placeholder="min" title="${temPartes(l) ? 'Soma das cores' : 'Minutos de impressão de 1 peça'}" class="num-p" ${temPartes(l) ? 'readonly' : ''}><span class="peq muted">min</span>
       <span class="peq muted" style="margin-left:10px">✋ Acabamento</span><input type="text" inputmode="decimal" data-cad="linAcab" value="${fmtIn(l.acab)}" placeholder="min" title="Minutos de acabamento" class="num-p"><span class="peq muted">min</span>
-      ${temPartes(l) ? '' : `<button class="btn mini borda" data-a="parSeparar" data-id="${l.id}" style="margin-left:auto" title="Para peças de mais de uma cor">🎨 Separar por cor</button>`}</div>
+      ${temPartes(l) ? '' : `<button class="btn mini borda" data-a="parSeparar" data-id="${l.id}" style="margin-left:auto" title="${soUnica(c, l) ? 'Escolher a cor (ou cores) desta peça' : 'Para peças de mais de uma cor'}">${soUnica(c, l) ? '🎨 Escolher as cores' : '🎨 Separar por cor'}</button>`}</div>
       ${temPartes(l) ? htmlPartes(c, l) : ''}`}`}</div>`;
   }
   h += `</div>${c.linhas.length ? '' : '<p class="muted">Nenhum item ainda.</p>'}</div>`;
@@ -2100,10 +2104,11 @@ function corDaParte(p, co) { if (p.cor === '@1') return co ? (co.base || co.nome
 function somarPartes(l) { if (!temPartes(l)) return; const g = l.partes.reduce((s, p) => s + num(p.g), 0), m = l.partes.reduce((s, p) => s + num(p.min), 0); l.peso = g > 0 ? Math.round(g * 100) / 100 : null; l.tempo = m > 0 ? Math.round(m * 100) / 100 : null; }
 function htmlPartes(c, l) {
   const n = nomesCoresItem(c, l);
-  const ops = sel => `<option value="" ${!sel ? 'selected' : ''}>— escolha a cor —</option><option value="@1" ${sel === '@1' ? 'selected' : ''}>${n.c1 ? esc(n.c1) + ' (1ª cor)' : '1ª cor da peça'}</option>` +
-    (n.tem2 ? `<option value="@2" ${sel === '@2' ? 'selected' : ''}>${n.c2 ? esc(n.c2) + ' (2ª cor)' : '2ª cor da peça'}</option>` : '') +
-    `<option disabled>── cor fixa ──</option>` + coresDoEstoque().map(x => `<option ${x.nome === sel ? 'selected' : ''}>${esc(x.nome)}</option>`).join('');
-  return `<div class="lin-partes"><span class="peq"><b>🎨 Cores desta peça</b> <span class="muted">(gramas e minutos de 1 peça em cada cor)</span></span>` +
+  const fixa = soUnica(c, l) && !l.partes.some(p => p.cor === '@1' || p.cor === '@2');
+  const ops = sel => `<option value="" ${!sel ? 'selected' : ''}>— escolha a cor —</option>` + (fixa ? '' : `<option value="@1" ${sel === '@1' ? 'selected' : ''}>${n.c1 ? esc(n.c1) + ' (1ª cor)' : '1ª cor da peça'}</option>`) +
+    (!fixa && n.tem2 ? `<option value="@2" ${sel === '@2' ? 'selected' : ''}>${n.c2 ? esc(n.c2) + ' (2ª cor)' : '2ª cor da peça'}</option>` : '') +
+    (fixa ? '' : `<option disabled>── cor fixa ──</option>`) + coresDoEstoque().map(x => `<option ${x.nome === sel ? 'selected' : ''}>${esc(x.nome)}</option>`).join('');
+  return `<div class="lin-partes"><span class="peq"><b>🎨 Cores desta peça</b> <span class="muted">(${fixa ? 'escolha a cor do rolo; se tiver mais de uma, use + Outra cor' : 'gramas e minutos de 1 peça em cada cor'})</span></span>` +
     l.partes.map((p, i) => `<div class="parte" data-pi="${i}"><select data-cad="parCor">${ops(p.cor)}</select>
       <input type="text" inputmode="decimal" data-cad="parG" value="${fmtIn(p.g)}" placeholder="g" class="num-p"><span class="peq muted">g</span>
       <input type="text" inputmode="decimal" data-cad="parMin" value="${fmtIn(p.min)}" placeholder="min" class="num-p"><span class="peq muted">min</span>
@@ -4179,6 +4184,7 @@ document.addEventListener('click', async e => {
     case 'addNumeros': { const c = cat('letras'); acao('adicionar números 0–9', () => { for (const d of '0123456789') if (!c.linhas.some(l => l.nome === d)) c.linhas.push({ id: 'L' + d, nome: d }); }); toast('Números adicionados (começam com 0 peças)', true); break; }
     case 'parSeparar': { const c = cat(UI.cadCat), l = c.linhas.find(x => x.id === b.dataset.id); if (!l) break;
       const n = nomesCoresItem(c, l);
+      if (soUnica(c, l)) { acao('cores de ' + l.nome, () => { l.partes = [{ cor: '', g: l.peso ?? null, min: l.tempo ?? null }]; somarPartes(l); }); toast('Escolha a cor. Mais de uma? Toque em + Outra cor.'); break; }
       acao('separar ' + l.nome + ' por cor', () => { l.partes = [{ cor: '@1', g: l.peso ?? null, min: l.tempo ?? null }, { cor: n.tem2 ? '@2' : '', g: null, min: null }]; somarPartes(l); });
       toast('Coloque os gramas e minutos de cada cor (o fatiador mostra por cor).'); break; }
     case 'parAdd': { const c = cat(UI.cadCat), l = c.linhas.find(x => x.id === b.dataset.id); if (!l) break;
@@ -4319,4 +4325,4 @@ iniciarNuvem();
 </body>
 </html>
 
-<!-- comprado x impresso + unidade -->
+<!-- cores fixas nas peças Única -->

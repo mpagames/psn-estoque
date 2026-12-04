@@ -267,6 +267,13 @@ html.trancado #portao{display:flex}
   main{padding:0}
   .cartao{box-shadow:none;padding:0}
 }
+  .cli-card{display:block;width:100%;text-align:left;background:#fff;border:1px solid #e8e1f0;border-left:4px solid #e8e1f0;border-radius:12px;padding:10px 12px;margin:8px 0;font:inherit;color:inherit}
+  .cli-card.alerta{border-left-color:#E0A800;background:#fffaf0}
+  .cli-card.atrasado{border-left-color:var(--zero);background:#fff5f5}
+  .cli-topo{display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap}
+  .cli-item{cursor:pointer}.cli-item:hover{border-color:var(--roxo)}
+  .cli-grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:0 12px}
+  .cli-card .linha-btns{gap:6px}
 </style>
 </head>
 <body>
@@ -882,6 +889,7 @@ const SECOES_APP = [
   { id: 'resumo', nome: 'Resumo da empresa', vistas: [['painel', 'Resumo']] },
   { id: 'estoque', nome: 'Estoque', vistas: [['estoque', 'Estoque'], ['contagem', 'Contagem'], ['cadastros', 'Cadastros']] },
   { id: 'impressoes', nome: 'Impressões', vistas: [['imprimir', 'O que imprimir'], ['impressao', 'Registrar impressão'], ['perdas', 'Perdas'], ['filamentos', 'Filamentos']] },
+  { id: 'clientes', nome: 'Clientes', vistas: [['pedidos', 'Pedidos'], ['clientes', 'Clientes']] },
   { id: 'financeiro', nome: 'Financeiro', vistas: [['fin:resumo', 'Resumo do mês'], ['fin:lanc', 'Entradas e saídas'], ['fin:contas', 'Contas a pagar'], ['fin:fixas', 'Contas fixas'], ['fin:compras', 'Lista de compras'], ['precos', 'Preços'], ['orcamento', 'Orçamento']] },
   { id: 'backup', nome: 'Backup', vistas: [['backup', 'Backup e planilha']] }
 ];
@@ -899,19 +907,20 @@ function render() {
   const nFil = rolosAcabando().length;
   const nFin = contasUrgentes().length;
   const nAb = contasAbertas().length;
+  const nCli = nAvisosCli(), nCliAtr = aEntregar().some(l => diasAte(l.entrega) < 0);
   const badge = (n, cor) => n ? `<span class="badge"${cor ? ` style="background:${cor}"` : ''}>${n}</span>` : '';
   const sa = secaoAtual(), va = vistaAtual();
   UI.ultSub = UI.ultSub || {};
   if (sa && sa.vistas.some(v => v[0] === va)) UI.ultSub[sa.id] = va;
   $('#abas').innerHTML = SECOES_APP.map(x => `<button class="${sa && sa.id === x.id ? 'ativa' : ''}" data-a="vista" data-v="${esc(UI.ultSub[x.id] || x.vistas[0][0])}">${x.nome}${
-      x.id === 'impressoes' ? badge(nImp, 'var(--zero)') : x.id === 'estoque' ? badge(nCont) : x.id === 'financeiro' ? badge(nFin, 'var(--zero)') : ''}</button>`).join('');
+      x.id === 'impressoes' ? badge(nImp, 'var(--zero)') : x.id === 'clientes' ? badge(nCli, nCliAtr ? 'var(--zero)' : '#E0A800') : x.id === 'estoque' ? badge(nCont) : x.id === 'financeiro' ? badge(nFin, 'var(--zero)') : ''}</button>`).join('');
   const subHtml = sa && sa.vistas.length > 1 ? `<div class="subabas">${sa.vistas.map(([id, nome]) => `<button class="chip ${va === id ? 'ativo' : ''}" data-a="vista" data-v="${id}">${nome}${
-      id === 'imprimir' ? badge(nImp, 'var(--zero)') : id === 'filamentos' ? badge(nFil, '#E0A800') : id === 'contagem' ? badge(nCont) : id === 'fin:contas' ? badge(nAb, nFin ? 'var(--zero)' : 'var(--roxo)') : id === 'fin:compras' ? badge(comprasAbertas().length, 'var(--roxo)') : ''}</button>`).join('')}</div>` : '';
+      id === 'imprimir' ? badge(nImp, 'var(--zero)') : id === 'pedidos' ? badge(nCli, nCliAtr ? 'var(--zero)' : '#E0A800') : id === 'filamentos' ? badge(nFil, '#E0A800') : id === 'contagem' ? badge(nCont) : id === 'fin:contas' ? badge(nAb, nFin ? 'var(--zero)' : 'var(--roxo)') : id === 'fin:compras' ? badge(comprasAbertas().length, 'var(--roxo)') : ''}</button>`).join('')}</div>` : '';
   const bd = $('#btnDesfazer');
   const u = pilhaDesfazer[pilhaDesfazer.length - 1];
   bd.disabled = !u;
   bd.querySelector('.desc').textContent = u ? 'Desfazer: ' + u.desc : 'Desfazer';
-  const f = { painel: telaPainel, estoque: telaEstoque, imprimir: telaImprimir, contagem: telaContagem, cadastros: telaCadastros, backup: telaBackup, impressao: telaImpressao, perdas: telaPerdas, movimentos: telaMovimentos, filamentos: telaFilamentos, precos: telaPrecos, orcamento: telaOrcamento, financeiro: telaFinanceiro }[UI.vista] || telaPainel;
+  const f = { painel: telaPainel, estoque: telaEstoque, imprimir: telaImprimir, contagem: telaContagem, cadastros: telaCadastros, backup: telaBackup, impressao: telaImpressao, perdas: telaPerdas, movimentos: telaMovimentos, filamentos: telaFilamentos, precos: telaPrecos, orcamento: telaOrcamento, financeiro: telaFinanceiro, pedidos: telaPedidos, clientes: telaClientes }[UI.vista] || telaPainel;
   const app = $('#app');
   const foco = document.activeElement && document.activeElement.id;
   // guarda onde cada grade estava rolada para o lado (para não voltar ao começo depois de mexer no estoque)
@@ -1246,15 +1255,16 @@ async function finFixaAbrir(id) {
    ===================================================================== */
 let VD = null;
 const semAc = t => semAcento(String(t || '')).replace(/\s+/g, ' ').trim();
-function vendaAbrir(id, doacao) {
+function vendaAbrir(id, doacao, pre) {
   const l = id ? S.finLanc.find(x => x.id === id) : null;
   calcular();
-  VD = l ? { id: l.id, data: l.data, cliente: l.cliente || '', forma: l.forma || 'Pix', valor: fmtIn(l.valor), obs: l.obs || '',
+  VD = l ? { id: l.id, data: l.data, cliente: l.cliente || '', forma: l.forma || 'Pix', valor: fmtIn(l.valor), obs: l.obs || '', entrega: l.entrega || '',
       itens: (l.itens || []).map(x => ({ ...x })), avulsos: (l.avulsos || []).map(x => ({ ...x })), colar: false, avisos: [] }
     : { id: null, data: hojeISO(), cliente: '', forma: 'Pix', valor: '', obs: '', itens: [], avulsos: [], colar: false, avisos: [],
       pk: { cat: '', lin: '', col: '', q: 1 } };
   VD.pk = VD.pk || { cat: '', lin: '', col: '', q: 1 };
   VD.doacao = !!doacao;
+  if (pre) { const { aviso, ...resto } = pre; Object.assign(VD, resto); if (aviso) VD.avisos = [aviso]; }
   if (doacao && id) {   // editar doação: carrega as peças que saíram
     VD.id = null;
     const ms = movsDoacao(id); if (!ms.length) { VD = null; toast('Não achei essa doação.'); return; }
@@ -1269,6 +1279,7 @@ function vendaAbrir(id, doacao) {
   dlg.onchange = e => vendaDigitou(e, true);
   dlg.oncancel = () => { VD = null; };
 }
+const dlClientes = () => `<datalist id="dlClientes">${(S.clientes || []).slice().sort(abc).map(c => `<option value="${esc(c.nome)}">`).join('')}</datalist>`;
 const qtdNaVenda = k => VD.itens.filter(x => x.k === k).reduce((s, x) => s + x.q, 0);
 const movsDoacao = id => S.movs.filter(x => x.tipo === 'doacao' && (x.doacao || x.id) === id);
 const qtdOriginal = k => { if (VD.doaId) return movsDoacao(VD.doaId).filter(x => x.k === k).reduce((s, x) => s - x.d, 0); if (!VD.id) return 0; const l = S.finLanc.find(x => x.id === VD.id); return l && l.itens ? l.itens.filter(x => x.k === k).reduce((s, x) => s + x.q, 0) : 0; };
@@ -1297,7 +1308,7 @@ function vendaRender() {
   if (VD.doacao) { abrirDialogo(`<div class="dlg-corpo vd"><h2>${VD.doaId ? 'Editar doação' : 'Doação'}</h2>
     <p class="peq muted" style="margin-top:-6px">Para peças que você deu de presente ou doou. Elas saem do estoque, mas não entram como venda no financeiro.</p>
     <div class="linha-btns"><label class="campo"><span>Data</span><input type="date" data-vf="data" value="${esc(VD.data)}"></label>
-      <label class="campo" style="flex:1"><span>Para quem (opcional)</span><input type="text" data-vf="cliente" value="${esc(VD.cliente)}" placeholder="ex.: bazar da igreja"></label></div>
+      <label class="campo" style="flex:1"><span>Para quem (opcional)</span><input type="text" data-vf="cliente" list="dlClientes" value="${esc(VD.cliente)}" placeholder="ex.: bazar da igreja"></label></div>${dlClientes()}
     <h3 style="margin:14px 0 6px">Peças doadas</h3>
     ${VD.itens.length ? VD.itens.map(linhaItem).join('') : '<p class="peq muted">Nenhuma peça ainda. Escolha abaixo.</p>'}
     <div class="vd-add">
@@ -1314,7 +1325,9 @@ function vendaRender() {
     voltar(); return; }
   const html = `<div class="dlg-corpo vd"><h2>${VD.id ? 'Editar venda' : 'Nova venda'}</h2>
     <div class="linha-btns"><label class="campo"><span>Data</span><input type="date" data-vf="data" value="${esc(VD.data)}"></label>
-      <label class="campo" style="flex:1"><span>Cliente</span><input type="text" data-vf="cliente" value="${esc(VD.cliente)}" placeholder="nome do cliente (opcional)"></label></div>
+      <label class="campo" style="flex:1"><span>Cliente</span><input type="text" data-vf="cliente" list="dlClientes" value="${esc(VD.cliente)}" placeholder="nome do cliente (opcional)"></label></div>${dlClientes()}
+    <div class="linha-btns" style="align-items:end"><label class="campo"><span>📦 Data de entrega</span><input type="date" data-vf="entrega" value="${esc(VD.entrega || '')}"></label>
+      <span class="peq muted" style="padding-bottom:12px">Só se for entregar depois (aparece em <b>Clientes → Pedidos</b>). Vazio = já entregou.</span></div>
 
     ${VD.id ? '' : `<div class="vd-colar"><button type="button" class="btn mini ${VD.colar ? 'prim' : 'borda'}" data-vd="colar">📋 Colar pedido do WhatsApp</button>
       ${VD.colar ? `<textarea data-vf="texto" rows="6" placeholder="Copie a mensagem do pedido que chegou no WhatsApp e cole aqui"></textarea>
@@ -1405,7 +1418,8 @@ function vendaSalvar() {
     const antigos = velha ? movsDoacao(velha) : [];
     acao((velha ? 'editar doação de ' : 'doação de ') + plural(n, 'peça', 'peças'), () => {
       if (antigos.length) S.movs = S.movs.filter(x => !antigos.includes(x));   // troca a doação antiga pela nova (mesmo número)
-      for (const x of itens) S.movs.push({ id: uid(), t, k: x.k, d: -x.q, tipo: 'doacao', obs, doacao: id });
+      const cliId = garantirCli(para);
+      for (const x of itens) S.movs.push(Object.assign({ id: uid(), t, k: x.k, d: -x.q, tipo: 'doacao', obs, doacao: id }, cliId ? { cliId } : {}));
     });
     dlg.close(); VD = null; toast(velha ? 'Doação corrigida' : `Doação registrada · ${plural(n, 'peça saiu', 'peças saíram')} do estoque`, true); return;
   }
@@ -1419,10 +1433,13 @@ function vendaSalvar() {
     : nPecas ? plural(nPecas, 'peça', 'peças') : avs.join(', ');
   const desc = (v.cliente.trim() ? 'Venda — ' + v.cliente.trim() : 'Venda') + (resumo ? ' (' + resumo + ')' : '');
   const dados = { tipo: 'ent', data: v.data, desc, valor, cat: 'Vendas', forma: v.forma.trim(), pago: true, venda: true, cliente: v.cliente.trim(), obs: v.obs.trim(),
+    entrega: v.entrega || null,
     itens: v.itens.map(x => ({ k: x.k, q: x.q, preco: num(x.preco) || null })), avulsos: v.avulsos.filter(x => x.desc || num(x.valor)).map(x => ({ desc: x.desc, valor: num(x.valor) })) };
   const id = v.id || 'v' + uid();
   acao(v.id ? 'editar venda' : 'nova venda', () => {
     S.movs = S.movs.filter(m => m.venda !== id);          // ao editar, tira as baixas antigas e faz de novo
+    dados.cliId = garantirCli(dados.cliente, { cidade: v.cidadeCli || '' });
+    if (v.cotId) { const ct = (S.cotacoes || []).find(x => x.id === v.cotId); if (ct) Object.assign(ct, { etapa: 'fechada', venda: id, fim: hojeISO() }); }
     const l = S.finLanc.find(x => x.id === id);
     if (l) Object.assign(l, dados); else S.finLanc.push(Object.assign({ id }, dados));
     for (const x of dados.itens) S.movs.push({ id: uid(), t, k: x.k, d: -x.q, tipo: 'saida', obs: 'Venda' + (dados.cliente ? ' — ' + dados.cliente : ''), venda: id });
@@ -1436,7 +1453,8 @@ async function vendaExcluir(id) {
   const n = (l.itens || []).reduce((s, x) => s + x.q, 0);
   dlg.close(); VD = null;
   if (!await confirmar('Excluir venda?', `<b>${esc(l.desc)}</b> — ${fmtR(l.valor)}.${n ? `<br>As <b>${n} peças</b> voltam para o estoque.` : ''} Dá para usar “Desfazer” logo em seguida.`, 'Excluir', true)) return;
-  acao('excluir venda', () => { S.finLanc = S.finLanc.filter(x => x !== l); S.movs = S.movs.filter(m => m.venda !== id); });
+  acao('excluir venda', () => { S.finLanc = S.finLanc.filter(x => x !== l); S.movs = S.movs.filter(m => m.venda !== id);
+    for (const ct of S.cotacoes || []) if (ct.venda === id) Object.assign(ct, { etapa: 'aberta', venda: null, fim: null }); });
 }
 
 /* ---------- Colar pedido do WhatsApp (mensagem do catálogo) ---------- */
@@ -1464,6 +1482,7 @@ function lerPedido(texto) {
     if ((m = ln.match(/Total:\s*R\$\s*([\d.,]+)/i))) VD.valor = m[1];
     else if ((m = ln.match(/^Pagamento:\s*(.+)$/i))) VD.forma = m[1].trim();
     else if ((m = ln.match(/^Nome:\s*(.+)$/i))) VD.cliente = m[1].trim();
+    else if ((m = ln.match(/^Receber:\s*(.+)$/i))) VD.cidadeCli = (m[1].split(' — ')[1] || '').trim();
     else if ((m = ln.match(/^Obs\.?:\s*(.+)$/i))) VD.obs = m[1].trim();
   }
   // switch da cor que tem mais no estoque (dá para trocar)
@@ -1685,6 +1704,9 @@ function telaPainel(itens) {
   h += avisoBackup();
   { const nc = comprasAbertas().length; if (nc) h += `<div class="aviso lilas"><span>🛒 <b>${plural(nc, 'item', 'itens')}</b> na lista de compras: ${esc(comprasAbertas().slice(0, 3).map(x => x.desc).join(', '))}${nc > 3 ? '…' : ''}</span>
     <button class="btn mini prim" data-a="vista" data-v="fin:compras">Ver lista</button></div>`; }
+  { const cp = cotParadas(), ea = entregasAlerta(), atr = ea.filter(l => diasAte(l.entrega) < 0).length;
+    if (cp.length || ea.length) h += `<div class="aviso ${atr ? 'vermelho' : 'amarelo'}"><span>👥 ${[atr ? `<b>${plural(atr, 'entrega atrasada', 'entregas atrasadas')}</b>` : '', ea.length > atr ? `<b>${plural(ea.length - atr, 'entrega', 'entregas')}</b> para hoje ou amanhã` : '', cp.length ? `<b>${plural(cp.length, 'cotação', 'cotações')}</b> sem resposta há ${diasCot()} dias ou mais` : ''].filter(Boolean).join(' · ')}</span>
+      <button class="btn mini prim" data-a="vista" data-v="pedidos">Ver pedidos</button></div>`; }
   { const E = listaEsgotados().detalhe; if (E.length) h += `<details class="cartao"><summary>🛍️ <b>${plural(E.length, 'item aparece', 'itens aparecem')} como “Esgotado” no catálogo</b> <span class="peq muted">(acabou e não dá para produzir agora)</span></summary>
     <div class="peq" style="margin-top:8px;line-height:1.7">${E.slice(0, 60).map(x => esc(x.c.nome + ': ' + nomeItem(x.c, x.l, x.co))).join('<br>')}${E.length > 60 ? '<br>…' : ''}</div>
     <p class="peq muted">Para voltar a aparecer: dê entrada no estoque ou cadastre um rolo de filamento da cor.</p></details>`; }
@@ -1995,6 +2017,236 @@ ${comprado(c, l) ? '' : `
   return h;
 }
 
+/* =====================================================================
+   CLIENTES — cadastro, cotações, pedidos a entregar e entregues
+   S.clientes = [{ id, nome, tel, cidade, uf, end, bairro, cep, aniv, obs, criado }]
+   S.cotacoes = [{ id, cli, nome, data, desc, valor, contato, etapa: 'aberta'|'fechada'|'perdida', motivo, venda, fim }]
+   Vendas (S.finLanc com venda: true) ganham cliId, entrega (prazo 'AAAA-MM-DD') e entregue ('AAAA-MM-DD').
+   Doações (S.movs tipo 'doacao') ganham cliId. Os dados ficam só aqui (o catálogo não vê nada disso).
+   ===================================================================== */
+const cliPorId = id => id ? (S.clientes || []).find(c => c.id === id) : null;
+const cliPorNome = nome => { const n = semAc(nome); return n ? (S.clientes || []).find(c => semAc(c.nome) === n) : null; };
+const cliDaVenda = l => cliPorId(l.cliId) || cliPorNome(l.cliente);
+const nomeDoaMov = m => { const p0 = String(m.obs || '').split(' · ')[0]; return /^Doação — /.test(p0) ? p0.replace(/^Doação — /, '') : ''; };
+const cliDaDoacao = m => cliPorId(m.cliId) || cliPorNome(nomeDoaMov(m));
+/* acha ou cria o cliente pelo nome (usar dentro de acao) */
+function garantirCli(nome, extra) {
+  nome = String(nome || '').trim(); if (!nome) return null;
+  S.clientes = S.clientes || [];
+  let c = cliPorNome(nome);
+  if (!c) { c = { id: 'cl' + uid(), nome, tel: '', cidade: '', uf: '', end: '', bairro: '', cep: '', aniv: '', obs: '', criado: hojeISO() }; S.clientes.push(c); }
+  for (const [k, v] of Object.entries(extra || {})) if (v && !c[k]) c[k] = v;
+  return c.id;
+}
+function precoVendaK(k) { const a = acharPorChave(k); if (!a) return null; try { const r = calcPreco(fichaDe(pidDoItem(a.c, a.l))); return r.preco > 0 ? r.preco : null; } catch (e) { return null; } }
+function vendasDoCli(c) { return S.finLanc.filter(l => l.venda && cliDaVenda(l) === c).sort((a, b) => b.data.localeCompare(a.data)); }
+function doacoesDoCli(c) {
+  const G = {};
+  for (const m of S.movs) {
+    if (m.tipo !== 'doacao' || cliDaDoacao(m) !== c) continue;
+    const id = m.doacao || m.id, g = G[id] || (G[id] = { id, data: diaLocal(m.t), obs: String(m.obs || '').split(' · ').slice(1).join(' · '), itens: [], pecas: 0, valor: 0, semValor: 0 });
+    const q = -m.d, p = precoVendaK(m.k) ?? custoPecaK(m.k);
+    g.itens.push({ k: m.k, q }); g.pecas += q;
+    if (p == null) g.semValor += q; else g.valor += p * q;
+  }
+  return Object.values(G).sort((a, b) => b.data.localeCompare(a.data));
+}
+function resumoCli(c) {
+  const V = vendasDoCli(c), D = doacoesDoCli(c);
+  return { V, D, total: round2(V.reduce((s, l) => s + l.valor, 0)), ult: V[0] ? V[0].data : '',
+    pecasDoadas: D.reduce((s, g) => s + g.pecas, 0), valorDoado: round2(D.reduce((s, g) => s + g.valor, 0)),
+    cot: (S.cotacoes || []).filter(x => x.cli === c.id) };
+}
+const zapLink = tel => { let d = String(tel || '').replace(/\D/g, ''); if (!d) return ''; if (d.length <= 11) d = '55' + d; return 'https://wa.me/' + d; };
+const btnZap = (tel, txt = '💬 WhatsApp') => tel ? `<a class="btn mini borda" href="${zapLink(tel)}" target="_blank" rel="noopener">${txt}</a>` : '';
+const textoEndereco = c => [c.nome, c.end, [c.bairro, [c.cidade, c.uf].filter(Boolean).join('/')].filter(Boolean).join(' — '), c.cep ? 'CEP ' + c.cep : '', c.tel ? 'Tel. ' + c.tel : ''].filter(Boolean).join('\n');
+const temEndereco = c => !!(c && (c.end || c.cep));
+
+/* avisos */
+const diasCot = () => Math.max(1, num((S.cfgCli || {}).dias) || 3);
+const cotAbertas = () => (S.cotacoes || []).filter(x => x.etapa === 'aberta').sort((a, b) => (a.contato || a.data).localeCompare(b.contato || b.data));
+const desdeCot = x => -diasAte(x.contato || x.data);
+const cotParadas = () => cotAbertas().filter(x => desdeCot(x) >= diasCot());
+const aEntregar = () => S.finLanc.filter(l => l.venda && l.entrega && !l.entregue).sort((a, b) => a.entrega.localeCompare(b.entrega));
+const entregasAlerta = () => aEntregar().filter(l => diasAte(l.entrega) <= 1);
+const nAvisosCli = () => cotParadas().length + entregasAlerta().length;
+const prazoTxt = dia => { const d = diasAte(dia); return d < 0 ? { t: `⚠️ Atrasado ${plural(-d, 'dia', 'dias')}`, cls: 'atrasado' } : d === 0 ? { t: '📦 Entrega hoje', cls: 'alerta' } : d === 1 ? { t: '📦 Entrega amanhã', cls: 'alerta' } : { t: `Faltam ${d} dias`, cls: '' }; };
+const nomeCot = x => { const c = cliPorId(x.cli); return c ? c.nome : (x.nome || 'sem nome'); };
+const resumoVenda = l => String(l.desc || '').replace(/^Venda( — [^(]*)?\s*/, '').replace(/^\((.*)\)$/, '$1') || 'Venda';
+
+function telaPedidos() {
+  const ab = cotAbertas(), ent = aEntregar(), dc = diasCot();
+  const entregues = S.finLanc.filter(l => l.venda && l.entrega && l.entregue && diasAte(l.entregue) >= -30).sort((a, b) => b.entregue.localeCompare(a.entregue));
+  const perdidas = (S.cotacoes || []).filter(x => x.etapa === 'perdida').sort((a, b) => String(b.fim || '').localeCompare(String(a.fim || ''))).slice(0, 30);
+  let h = `<div class="cartao"><div class="linha-btns" style="justify-content:space-between"><div><h2 style="margin:0">Pedidos</h2>
+    <span class="peq muted">Cotação → venda fechada (a entregar) → entregue. A venda só mexe no estoque e no financeiro quando fecha.</span></div>
+    <button class="btn prim" data-cli="cotNova">+ Nova cotação</button></div></div>`;
+  h += `<div class="cartao"><h3 style="margin-top:0">💬 Cotações em aberto ${ab.length ? `<span class="peq muted">(${ab.length})</span>` : ''}</h3>
+    <p class="peq muted" style="margin-top:-6px">Avisar quando passar <input type="text" inputmode="numeric" data-clicfg="dias" value="${dc}" style="width:44px;padding:4px;text-align:center"> dias sem resposta.</p>`;
+  h += ab.length ? ab.map(x => { const n = desdeCot(x), parada = n >= dc, c = cliPorId(x.cli);
+    return `<div class="cli-card ${parada ? 'alerta' : ''}"><div class="cli-topo"><b>${esc(nomeCot(x))}</b><span class="peq muted">${fmtDia(x.data)}${num(x.valor) ? ' · <b>' + fmtR(x.valor) + '</b>' : ''}</span></div>
+      ${x.desc ? `<div>${esc(x.desc)}</div>` : ''}
+      <div class="peq" style="margin:4px 0">${parada ? `<b style="color:#B7791F">⏰ ${plural(n, 'dia', 'dias')} sem resposta — vale chamar no WhatsApp</b>` : n <= 0 ? '<span class="muted">contato hoje</span>' : `<span class="muted">último contato há ${plural(n, 'dia', 'dias')}</span>`}</div>
+      <div class="linha-btns">${btnZap(c && c.tel)}<button class="btn mini borda" data-cli="chamei" data-id="${x.id}">Chamei hoje</button>
+        <button class="btn mini prim" data-cli="fechou" data-id="${x.id}">Fechou ✓</button><button class="btn mini borda" data-cli="naoFechou" data-id="${x.id}">Não fechou</button>
+        <button class="btn mini borda" data-cli="cotEditar" data-id="${x.id}" title="Editar">✎</button></div></div>`; }).join('') : '<p class="peq muted">Nenhuma cotação em aberto.</p>';
+  h += `</div><div class="cartao"><h3 style="margin-top:0">📦 A entregar ${ent.length ? `<span class="peq muted">(${ent.length})</span>` : ''}</h3>`;
+  h += ent.length ? ent.map(l => { const c = cliDaVenda(l), p = prazoTxt(l.entrega);
+    return `<div class="cli-card ${p.cls}"><div class="cli-topo"><b>${esc(c ? c.nome : l.cliente || 'Venda')}</b><span class="peq muted">entrega ${fmtDia(l.entrega)}</span></div>
+      <div>${esc(resumoVenda(l))}</div><div class="peq muted">${fmtR(l.valor)}${l.forma ? ' · ' + esc(l.forma) : ''} · vendido em ${fmtDia(l.data)}</div>
+      <div class="peq" style="margin:4px 0"><b class="${p.cls === 'atrasado' ? 'neg' : ''}">${p.t}</b></div>
+      <div class="linha-btns"><button class="btn mini prim" data-cli="entregue" data-id="${l.id}">Entregue ✓</button>${btnZap(c && c.tel)}
+        ${temEndereco(c) ? `<button class="btn mini borda" data-cli="copEnd" data-c="${c.id}">📋 Endereço</button>` : ''}
+        <button class="btn mini borda" data-cli="vendaEd" data-id="${l.id}" title="Editar venda">✎</button></div></div>`; }).join('') : '<p class="peq muted">Nada para entregar. Ao registrar uma venda, coloque a <b>data de entrega</b> se for entregar depois.</p>';
+  h += `</div>`;
+  if (entregues.length) h += `<details class="cartao"><summary><b>✅ Entregues nos últimos 30 dias</b> <span class="peq muted">(${entregues.length})</span></summary>
+    <table class="lista" style="margin-top:8px"><tbody>${entregues.map(l => { const c = cliDaVenda(l); return `<tr><td>${esc(c ? c.nome : l.cliente || 'Venda')}<br><span class="peq muted">${esc(resumoVenda(l))}</span></td><td class="peq">entregue ${fmtDia(l.entregue)}</td>
+      <td style="text-align:right"><button class="btn mini borda" data-cli="naoEntregue" data-id="${l.id}" title="Voltar para A entregar">↩︎</button></td></tr>`; }).join('')}</tbody></table></details>`;
+  if (perdidas.length) h += `<details class="cartao"><summary><b>Cotações que não fecharam</b> <span class="peq muted">(${perdidas.length})</span></summary>
+    <table class="lista" style="margin-top:8px"><tbody>${perdidas.map(x => `<tr><td>${esc(nomeCot(x))}<br><span class="peq muted">${esc(x.desc || '')}${x.motivo ? ' · ' + esc(x.motivo) : ''}</span></td><td class="peq">${num(x.valor) ? fmtR(x.valor) : ''}</td>
+      <td style="text-align:right;white-space:nowrap"><button class="btn mini borda" data-cli="reabrir" data-id="${x.id}">Reabrir</button> <button class="btn mini perigo" data-cli="cotApagar" data-id="${x.id}" title="Apagar">✕</button></td></tr>`).join('')}</tbody></table></details>`;
+  return h;
+}
+
+function telaClientes() {
+  const b = semAc(UI.cliBusca || '');
+  const L = (S.clientes || []).filter(c => !b || semAc([c.nome, c.cidade, c.tel, c.bairro].join(' ')).includes(b)).sort(abc);
+  let h = `<div class="cartao"><div class="linha-btns" style="justify-content:space-between"><div><h2 style="margin:0">Clientes</h2>
+    <span class="peq muted">Compras e doações aparecem sozinhas, pelo nome do cliente na venda ou na doação.</span></div>
+    <button class="btn prim" data-cli="cliNovo">+ Novo cliente</button></div>
+    <input type="search" id="cliBusca" data-clibusca="1" value="${esc(UI.cliBusca || '')}" placeholder="Buscar por nome, cidade, telefone…" style="width:100%;max-width:360px;margin-top:10px"></div>`;
+  if (!L.length) return h + `<p class="muted">${(S.clientes || []).length ? 'Ninguém com esse nome.' : 'Nenhum cliente ainda. Toque em <b>+ Novo cliente</b> ou registre uma venda com o nome do cliente.'}</p>`;
+  h += `<div class="cli-grade">` + L.map(c => { const r = resumoCli(c);
+    return `<button class="cli-card cli-item" data-cli="ficha" data-c="${c.id}"><div class="cli-topo"><b>${esc(c.nome)}</b><span class="peq muted">${esc([c.cidade, c.uf].filter(Boolean).join('/'))}</span></div>
+      <div class="peq muted">${c.tel ? esc(c.tel) : 'sem telefone'}</div>
+      <div class="peq" style="margin-top:4px">${r.V.length ? `🛍️ ${plural(r.V.length, 'compra', 'compras')} · <b>${fmtR(r.total)}</b> · última ${fmtDia(r.ult)}` : '<span class="muted">ainda não comprou</span>'}${r.pecasDoadas ? ` · 🎁 ${plural(r.pecasDoadas, 'peça doada', 'peças doadas')}` : ''}</div></button>`; }).join('') + `</div>`;
+  return h;
+}
+
+function cliFicha(id) {
+  const c = cliPorId(id); if (!c) return;
+  const r = resumoCli(c), end = [c.end, [c.bairro, [c.cidade, c.uf].filter(Boolean).join('/')].filter(Boolean).join(' — '), c.cep ? 'CEP ' + c.cep : ''].filter(Boolean);
+  const nomeIt = k => { const a = acharPorChave(k); return a ? nomeItem(a.c, a.l, a.co) : 'item removido'; };
+  abrirDialogo(`<div class="dlg-corpo"><h2 style="margin-bottom:2px">${esc(c.nome)}</h2>
+    <p class="peq muted" style="margin-top:0">${[c.tel, c.aniv ? '🎂 ' + c.aniv : '', 'cliente desde ' + fmtDia(c.criado || hojeISO())].filter(Boolean).map(esc).join(' · ')}</p>
+    ${end.length ? `<p class="peq" style="white-space:pre-line">📍 ${esc(end.join('\n'))}</p>` : '<p class="peq muted">Sem endereço.</p>'}
+    ${c.obs ? `<p class="peq">📝 ${esc(c.obs)}</p>` : ''}
+    <div class="linha-btns">${btnZap(c.tel)}${temEndereco(c) ? `<button class="btn mini borda" data-cli="copEnd" data-c="${c.id}">📋 Copiar endereço</button>` : ''}
+      <button class="btn mini borda" data-cli="cliEditar" data-c="${c.id}">✎ Editar dados</button></div>
+    <div class="numeros" style="margin-top:12px">
+      <div class="numero ok"><span class="muted peq">Comprou</span><b>${fmtR(r.total)}</b><span class="peq muted">${plural(r.V.length, 'compra', 'compras')}</span></div>
+      <div class="numero"><span class="muted peq">Doado</span><b>${plural(r.pecasDoadas, 'peça', 'peças')}</b><span class="peq muted">${r.valorDoado ? '≈ ' + fmtR(r.valorDoado) : ''}</span></div></div>
+    <div class="linha-btns" style="margin-top:10px"><button class="btn mini prim" data-cli="vendaCli" data-c="${c.id}">+ Venda</button><button class="btn mini borda" data-cli="doaCli" data-c="${c.id}">🎁 Doação</button><button class="btn mini borda" data-cli="cotCli" data-c="${c.id}">💬 Cotação</button></div>
+    <h3 style="margin:14px 0 6px">Compras</h3>
+    ${r.V.length ? `<table class="lista"><tbody>${r.V.map(l => `<tr><td class="peq">${fmtDia(l.data)}</td><td>${esc(resumoVenda(l))}${l.entrega ? `<br><span class="peq ${l.entregue ? 'muted' : 'neg'}">${l.entregue ? 'entregue ' + fmtDia(l.entregue) : prazoTxt(l.entrega).t}</span>` : ''}</td><td style="text-align:right">${fmtR(l.valor)}</td></tr>`).join('')}</tbody></table>` : '<p class="peq muted">Nenhuma compra ainda.</p>'}
+    <h3 style="margin:14px 0 6px">Doações</h3>
+    ${r.D.length ? `<table class="lista"><tbody>${r.D.map(g => `<tr><td class="peq">${fmtDia(g.data)}</td><td>${esc(g.itens.map(x => (x.q > 1 ? x.q + '× ' : '') + nomeIt(x.k)).join(', '))}</td><td style="text-align:right" class="peq">${g.valor ? '≈ ' + fmtR(g.valor) : ''}</td></tr>`).join('')}</tbody></table>
+      <p class="peq muted">Valor das doações pelo preço de venda das peças (ou pelo custo, quando a peça não tem preço).</p>` : '<p class="peq muted">Nenhuma doação.</p>'}
+    ${r.cot.length ? `<h3 style="margin:14px 0 6px">Cotações</h3><table class="lista"><tbody>${r.cot.map(x => `<tr><td class="peq">${fmtDia(x.data)}</td><td>${esc(x.desc || '')}</td><td class="peq">${{ aberta: '💬 em aberto', fechada: '✅ fechou', perdida: '✕ não fechou' }[x.etapa] || ''}</td></tr>`).join('')}</tbody></table>` : ''}
+    </div>
+    <div class="dlg-pe"><button class="btn perigo" data-cli="cliExcluir" data-c="${c.id}" style="margin-right:auto">Excluir cliente</button><button class="btn prim" data-r="1">Fechar</button></div>`);
+  dlg.onclick = e => { if (e.target.closest('[data-r]')) { dlg.close(); dlg.onclick = null; } };
+}
+
+async function cliForm(id, pre) {
+  const c = cliPorId(id), v = c || Object.assign({ nome: '', tel: '', cidade: '', uf: '', end: '', bairro: '', cep: '', aniv: '', obs: '' }, pre || {});
+  const cp = (n, rot, ph = '', extra = '') => `<label class="campo"${extra}><span>${rot}</span><input type="text" name="${n}" value="${esc(v[n] || '')}" placeholder="${ph}"${n === 'nome' ? ' required' : ''}${n === 'tel' || n === 'cep' ? ' inputmode="tel"' : ''}></label>`;
+  const d = await formulario(c ? 'Editar cliente' : 'Novo cliente', `
+    ${cp('nome', 'Nome', 'ex.: Ana Paula')}
+    <div class="linha-btns">${cp('tel', 'Telefone / WhatsApp', '(11) 99999-9999', ' style="flex:1"')}${cp('aniv', 'Aniversário', 'dd/mm', ' style="width:110px"')}</div>
+    <h3 style="margin:12px 0 4px">Endereço <span class="peq muted">(para entrega ou envio)</span></h3>
+    ${cp('end', 'Rua, número e complemento', 'ex.: Rua das Flores, 120, ap. 3')}
+    <div class="linha-btns">${cp('bairro', 'Bairro', '', ' style="flex:1"')}${cp('cep', 'CEP', '00000-000', ' style="width:130px"')}</div>
+    <div class="linha-btns">${cp('cidade', 'Cidade', '', ' style="flex:1"')}${cp('uf', 'UF', 'SP', ' style="width:70px"')}</div>
+    ${cp('obs', 'Observação', 'ex.: prefere tons pastel')}`, 'Salvar');
+  if (!d) { if (c) cliFicha(c.id); return null; }
+  const nome = d.nome.trim(); if (!nome) return null;
+  const outro = cliPorNome(nome); if (outro && outro !== c) { await alerta('Nome repetido', `Já existe um cliente chamado <b>${esc(outro.nome)}</b>. Use um nome diferente (ex.: com o sobrenome).`); return null; }
+  const dados = {}; for (const k of ['nome', 'tel', 'cidade', 'uf', 'end', 'bairro', 'cep', 'aniv', 'obs']) dados[k] = String(d[k] || '').trim();
+  dados.uf = dados.uf.toUpperCase();
+  let novoId = c ? c.id : null;
+  acao(c ? 'editar cliente ' + nome : 'novo cliente ' + nome, () => {
+    S.clientes = S.clientes || [];
+    if (c) {   // antes de trocar o nome, prende as vendas e doações antigas neste cliente
+      for (const l of S.finLanc) if (l.venda && !l.cliId && cliPorNome(l.cliente) === c) l.cliId = c.id;
+      for (const m of S.movs) if (m.tipo === 'doacao' && !m.cliId && cliPorNome(nomeDoaMov(m)) === c) m.cliId = c.id;
+      Object.assign(c, dados);
+    } else { novoId = 'cl' + uid(); S.clientes.push(Object.assign({ id: novoId, criado: hojeISO() }, dados)); }
+  });
+  toast(c ? 'Cliente salvo' : 'Cliente cadastrado', true);
+  return novoId;
+}
+
+async function cotForm(id, pre) {
+  const x = id ? (S.cotacoes || []).find(z => z.id === id) : null;
+  const c0 = x ? cliPorId(x.cli) : null;
+  const v = x ? { nome: nomeCot(x), tel: c0 ? c0.tel : '', desc: x.desc || '', valor: x.valor ? fmtIn(x.valor) : '', data: x.data } : Object.assign({ nome: '', tel: '', desc: '', valor: '', data: hojeISO() }, pre || {});
+  const d = await formulario(x ? 'Editar cotação' : 'Nova cotação', `
+    <div class="linha-btns"><label class="campo" style="flex:1"><span>Cliente</span><input type="text" name="nome" list="dlClientes" value="${esc(v.nome)}" required placeholder="nome"></label>
+      <label class="campo" style="width:170px"><span>Telefone</span><input type="text" name="tel" inputmode="tel" value="${esc(v.tel)}" placeholder="se for cliente novo"></label></div>
+    <datalist id="dlClientes">${(S.clientes || []).slice().sort(abc).map(c => `<option value="${esc(c.nome)}">`).join('')}</datalist>
+    <label class="campo"><span>O que pediu</span><input type="text" name="desc" value="${esc(v.desc)}" placeholder="ex.: 10 chaveiros com nome para lembrancinha"></label>
+    <div class="linha-btns"><label class="campo"><span>Valor (R$)</span><input type="text" name="valor" inputmode="decimal" value="${esc(v.valor)}" style="width:120px"></label>
+      <label class="campo"><span>Data</span><input type="date" name="data" value="${esc(v.data)}"></label></div>
+    ${x ? '' : '<p class="peq muted">Nada sai do estoque agora. Quando a pessoa fechar, toque em <b>Fechou ✓</b> e a venda é registrada.</p>'}
+    ${x ? `<p class="peq"><button type="button" class="btn mini perigo" data-r="apagar">Apagar cotação</button></p>` : ''}`, 'Salvar', f => {
+      const nm = f.querySelector('[name=nome]'), tl = f.querySelector('[name=tel]');
+      nm.addEventListener('change', () => { const c = cliPorNome(nm.value); if (c && c.tel && !tl.value) tl.value = c.tel; });
+      const ap = f.querySelector('[data-r="apagar"]'); if (ap) ap.onclick = async () => { dlg.close(); if (await confirmar('Apagar cotação?', `A cotação de <b>${esc(nomeCot(x))}</b> será apagada. Dá para usar “Desfazer” logo em seguida.`, 'Apagar', true)) acao('apagar cotação', () => { S.cotacoes = S.cotacoes.filter(z => z !== x); }); };
+    });
+  if (!d) return;
+  const nome = d.nome.trim(); if (!nome) return;
+  acao(x ? 'editar cotação' : 'nova cotação de ' + nome, () => {
+    S.cotacoes = S.cotacoes || [];
+    const cli = garantirCli(nome, { tel: d.tel.trim() });
+    const dados = { cli, nome, desc: d.desc.trim(), valor: num(d.valor) || null, data: d.data || hojeISO() };
+    if (x) Object.assign(x, dados); else S.cotacoes.push(Object.assign({ id: 'ct' + uid(), contato: dados.data, etapa: 'aberta' }, dados));
+  });
+  UI.vista = 'pedidos'; gravarUI(); render();
+  toast(x ? 'Cotação salva' : 'Cotação registrada', true);
+}
+
+document.addEventListener('change', e => {
+  const t = e.target;
+  if (t.dataset.clicfg) { const v = Math.max(1, Math.round(num(t.value) || 3)); acao('aviso de cotação: ' + v + ' dias', () => { S.cfgCli = Object.assign({}, S.cfgCli, { dias: v }); }); }
+});
+document.addEventListener('input', e => { const t = e.target; if (t.dataset.clibusca) { UI.cliBusca = t.value; gravarUI(); render(); } });
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-cli]'); if (!b) return;
+  const a = b.dataset.cli, id = b.dataset.id, cid = b.dataset.c;
+  const ct = id ? (S.cotacoes || []).find(x => x.id === id) : null, l = id ? S.finLanc.find(x => x.id === id) : null;
+  switch (a) {
+    case 'cotNova': cotForm(); break;
+    case 'cotEditar': cotForm(id); break;
+    case 'cotCli': { const c = cliPorId(cid); dlg.close(); cotForm(null, { nome: c.nome, tel: c.tel }); break; }
+    case 'chamei': if (ct) acao('chamei ' + nomeCot(ct), () => { ct.contato = hojeISO(); }); break;
+    case 'fechou': if (ct) vendaAbrir(null, false, { cliente: nomeCot(ct), valor: ct.valor ? fmtIn(ct.valor) : '', avulsos: ct.desc ? [{ desc: ct.desc, valor: ct.valor ? fmtIn(ct.valor) : '' }] : [], cotId: ct.id, aviso: 'Se a peça já está no estoque, tire o item avulso (✕) e escolha a peça: assim ela sai do estoque.' }); break;
+    case 'naoFechou': if (ct) { const d = await formulario('Não fechou', `<p>A cotação de <b>${esc(nomeCot(ct))}</b> vai para “Cotações que não fecharam”.</p><label class="campo"><span>Motivo (opcional)</span><input type="text" name="motivo" list="dlMotivos" placeholder="ex.: achou caro"></label>
+        <datalist id="dlMotivos"><option value="Achou caro"><option value="Não respondeu"><option value="Comprou em outro lugar"><option value="Desistiu"><option value="Prazo não dava"></datalist>`, 'Confirmar');
+      if (d) acao('cotação não fechou', () => { Object.assign(ct, { etapa: 'perdida', motivo: d.motivo.trim(), fim: hojeISO() }); }); } break;
+    case 'reabrir': if (ct) acao('reabrir cotação', () => { Object.assign(ct, { etapa: 'aberta', motivo: '', fim: null, contato: hojeISO() }); }); break;
+    case 'cotApagar': if (ct && await confirmar('Apagar cotação?', `A cotação de <b>${esc(nomeCot(ct))}</b> será apagada. Dá para usar “Desfazer” logo em seguida.`, 'Apagar', true)) acao('apagar cotação', () => { S.cotacoes = S.cotacoes.filter(z => z !== ct); }); break;
+    case 'entregue': if (l) { acao('entregue: ' + (l.cliente || 'venda'), () => { l.entregue = hojeISO(); }); toast('Marcado como entregue', true); } break;
+    case 'naoEntregue': if (l) acao('voltar para a entregar', () => { delete l.entregue; }); break;
+    case 'vendaEd': if (l) vendaAbrir(l.id); break;
+    case 'copEnd': { const c = cliPorId(cid); if (!c) break; const txt = textoEndereco(c);
+      navigator.clipboard.writeText(txt).then(() => toast('Endereço copiado'), () => alerta('Endereço', '<pre style="white-space:pre-wrap">' + esc(txt) + '</pre>')); break; }
+    case 'cliNovo': { const nid = await cliForm(); if (nid) cliFicha(nid); break; }
+    case 'ficha': cliFicha(cid); break;
+    case 'cliEditar': { const nid = await cliForm(cid); if (nid) cliFicha(nid); break; }
+    case 'vendaCli': { const c = cliPorId(cid); dlg.close(); vendaAbrir(null, false, { cliente: c.nome }); break; }
+    case 'doaCli': { const c = cliPorId(cid); dlg.close(); vendaAbrir(null, true, { cliente: c.nome }); break; }
+    case 'cliExcluir': { const c = cliPorId(cid); if (!c) break; dlg.close(); const r = resumoCli(c);
+      if (await confirmar('Excluir cliente?', `<b>${esc(c.nome)}</b> sai da lista de clientes.${r.V.length ? ` As ${plural(r.V.length, 'venda', 'vendas')} continuam no financeiro e no estoque, só sem o cadastro.` : ''} Dá para usar “Desfazer” logo em seguida.`, 'Excluir', true)) {
+        acao('excluir cliente ' + c.nome, () => {
+          for (const x of S.finLanc) if (x.cliId === c.id) delete x.cliId;
+          for (const m of S.movs) if (m.cliId === c.id) delete m.cliId;
+          S.clientes = S.clientes.filter(z => z !== c);
+        });
+      } else cliFicha(c.id); break; }
+  }
+});
+
 /* ---------- BACKUP E PLANILHA ---------- */
 function avisoBackup() {
   if (NUVEM.ativa) return '';
@@ -2125,6 +2377,9 @@ function normalizar(st) {
   st.impressoes = st.impressoes || [];
   st.perdas = st.perdas || [];
   st.planoImp = st.planoImp || {};
+  st.clientes = st.clientes || [];
+  st.cotacoes = st.cotacoes || [];
+  st.cfgCli = st.cfgCli || { dias: 3 };
   for (const c of st.categorias || []) if (Array.isArray(c.colunas) && !c.colunas.length) c.colunas.push({ id: 'c' + uid(), nome: 'Única', base: '', letra: '', hex1: '#E4D9F2', hex2: '' });   // O que imprimir: k -> 'urgente' | 'depois' | 'nao'
   st.custos = st.custos || {};
   st.param = Object.assign(JSON.parse(JSON.stringify(PARAM_EXEMPLO)), { exemplo: true }, st.param || {});
@@ -3202,16 +3457,17 @@ function telaOrcamento() {
     <div class="linha-btns" style="align-items:end;margin-top:10px">${campo('preco', 'Quanto penso cobrar por peça (R$)', 'opcional', 200)}</div>
     <p class="peq muted" style="margin-top:6px">Peso e tempo de <b>1 peça</b>. Se a peça usa duas cores, some os pesos e escolha a cor mais cara.</p></div>
     <div class="cartao"><h3 style="margin-top:0">Resultado</h3><div id="orcRes">${htmlOrcRes()}</div>
-    <div class="linha-btns" style="margin-top:12px"><button class="btn mini prim" data-a="orcCopiar">Copiar orçamento para a cliente</button></div></div>`;
+    <div class="linha-btns" style="margin-top:12px"><button class="btn mini prim" data-a="orcCopiar">Copiar orçamento para a cliente</button><button class="btn mini borda" data-a="orcCotacao">💬 Guardar como cotação</button></div></div>`;
   return h;
 }
 document.addEventListener('input', e => { const t = e.target; if (!t.dataset.orc || !UI.orc) return; UI.orc[t.dataset.orc] = t.type === 'checkbox' ? t.checked : t.value; gravarUI(); const el = $('#orcRes'); if (el) el.innerHTML = htmlOrcRes(); });
 document.addEventListener('change', e => { const t = e.target; if (!t.dataset.orc || !UI.orc) return; UI.orc[t.dataset.orc] = t.type === 'checkbox' ? t.checked : t.value; gravarUI(); const el = $('#orcRes'); if (el) el.innerHTML = htmlOrcRes(); });
 document.addEventListener('click', async e => {
-  const b = e.target.closest('[data-a="orcLimpar"],[data-a="orcCopiar"]'); if (!b) return;
+  const b = e.target.closest('[data-a="orcLimpar"],[data-a="orcCopiar"],[data-a="orcCotacao"]'); if (!b) return;
   if (b.dataset.a === 'orcLimpar') { UI.orc = novoOrc(); gravarUI(); render(); return; }
   const x = contaOrc(UI.orc);
   if (!(num(UI.orc.g) > 0) || !(x.cobro || x.sugTotal)) { toast('Preencha o peso da peça primeiro'); return; }
+  if (b.dataset.a === 'orcCotacao') { const tot = x.cobro || x.sugTotal; cotForm(null, { desc: (x.n > 1 ? x.n + '× ' : '') + (UI.orc.nome.trim() || 'peça personalizada'), valor: fmtIn(round2(tot)) }); return; }
   const txt = textoOrc();
   navigator.clipboard.writeText(txt).then(() => toast('Orçamento copiado! Cole no WhatsApp da cliente.'), () => alerta('Orçamento', '<pre style="white-space:pre-wrap">' + esc(txt) + '</pre>'));
 });
@@ -4327,4 +4583,4 @@ iniciarNuvem();
 </body>
 </html>
 
-<!-- rolo da cor = último usado -->
+<!-- clientes e pedidos -->

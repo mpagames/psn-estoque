@@ -2176,9 +2176,11 @@ function sugerirRolo(co) {
 /* ---------- editor de linhas (usado em Movimentos e na Mesa) ---------- */
 const novaLinha = () => ({ cat: UI.ultCat || 'letras', lin: '', col: '', q: '1', peso: '', tempo: '', acab: '' });
 const novaMesa = () => ({ linhas: [novaLinha()], rolos: [{ rolo: '', g: '' }], h: '', min: '', dia: '', obs: '', rolosAuto: true });
-function roloDaCor(nome) {   // rolo aberto daquela cor (o que tem menos, para gastar primeiro)
-  const sal = saldosRolos(), alvo = semAcento(nome);
-  const c = S.rolos.filter(r => !r.arquivado && (sal[r.id] || 0) > 0 && (semAcento(r.cor) === alvo || semAcento(r.fab) === alvo)).sort((a, b) => sal[a.id] - sal[b.id]);
+function roloDaCor(nome) {   // rolo daquela cor: o último que você usou numa impressão (o que está na impressora); senão, o que tem menos
+  const sal = saldosRolos(), alvo = semAcento(nome), uso = {};
+  for (const f of S.filmovs) if (f.tipo === 'impressao' && f.rolo && (!uso[f.rolo] || f.t > uso[f.rolo])) uso[f.rolo] = f.t;
+  const c = S.rolos.filter(r => !r.arquivado && (sal[r.id] || 0) > 0 && (semAcento(r.cor) === alvo || semAcento(r.fab) === alvo))
+    .sort((a, b) => String(uso[b.id] || '').localeCompare(String(uso[a.id] || '')) || sal[a.id] - sal[b.id]);
   return c[0] ? c[0].id : '';
 }
 /* gramas de cada cor que a mesa precisa (pelas cores cadastradas). null se faltar informação */
@@ -4325,4 +4327,4 @@ iniciarNuvem();
 </body>
 </html>
 
-<!-- cores fixas nas peças Única -->
+<!-- rolo da cor = último usado -->

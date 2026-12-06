@@ -1985,8 +1985,8 @@ function telaCadastros() {
       <button class="btn mini perigo" data-a="excluirCol" data-id="${co.id}" title="Excluir">Excluir</button></div>`;
   }
   h += `<div class="lin-cad" style="border:0;margin-top:6px">
-      <select id="novaBase">${CORES.map(x => `<option>${x[0]}</option>`).join('')}<option value="__">Outra…</option></select>
-      <span class="muted">${c.id === 'letras' ? '+ letra' : '+ 2ª cor (opcional)'}</span><select id="novaLetra"><option value="">(sem 2ª cor)</option>${CORES.map(x => `<option>${x[0]}</option>`).join('')}</select>
+      <select id="novaBase">${origemCat(c) === 'compro' && c.id !== 'letras' ? CORES.map(x => `<option>${x[0]}</option>`).join('') : opcoesCores()}<option value="__">Outra…</option></select>
+      <span class="muted">${c.id === 'letras' ? '+ letra' : '+ 2ª cor (opcional)'}</span><select id="novaLetra"><option value="">(sem 2ª cor)</option>${origemCat(c) === 'compro' && c.id !== 'letras' ? CORES.map(x => `<option>${x[0]}</option>`).join('') : opcoesCores()}</select>
       <button class="btn mini prim" data-a="novaCol">+ Adicionar ${c.id === 'letras' ? 'combinação' : 'cor'}</button></div></div>`;
 
   // Linhas
@@ -2370,7 +2370,7 @@ function htmlPartes(c, l) {
   const fixa = soUnica(c, l) && !l.partes.some(p => p.cor === '@1' || p.cor === '@2');
   const ops = sel => `<option value="" ${!sel ? 'selected' : ''}>— escolha a cor —</option>` + (fixa ? '' : `<option value="@1" ${sel === '@1' ? 'selected' : ''}>${n.c1 ? esc(n.c1) + ' (1ª cor)' : '1ª cor da peça'}</option>`) +
     (!fixa && n.tem2 ? `<option value="@2" ${sel === '@2' ? 'selected' : ''}>${n.c2 ? esc(n.c2) + ' (2ª cor)' : '2ª cor da peça'}</option>` : '') +
-    (fixa ? '' : `<option disabled>── cor fixa ──</option>`) + coresDoEstoque().map(x => `<option ${x.nome === sel ? 'selected' : ''}>${esc(x.nome)}</option>`).join('');
+    (fixa ? '' : `<option disabled>── cor fixa ──</option>`) + opcoesCores(sel && sel[0] !== '@' ? sel : '', coresDoEstoque());
   return `<div class="lin-partes"><span class="peq"><b>🎨 Cores desta peça</b> <span class="muted">(${fixa ? 'escolha a cor do rolo; se tiver mais de uma, use + Outra cor' : 'gramas e minutos de 1 peça em cada cor'})</span></span>` +
     l.partes.map((p, i) => `<div class="parte" data-pi="${i}"><select data-cad="parCor">${ops(p.cor)}</select>
       <input type="text" inputmode="decimal" data-cad="parG" value="${fmtIn(p.g)}" placeholder="g" class="num-p"><span class="peq muted">g</span>
@@ -2420,6 +2420,26 @@ function statusRolo(r, g) { if (g <= 0) return 'zero'; if (g < (r.aviso ?? S.con
 const descRolo = (r, sep = ' · ') => [r.material, r.cor, [r.marca, r.fab].filter(Boolean).join(' ')].filter(Boolean).join(sep);
 const nomeRolo = r => 'nº ' + r.num + ' · ' + descRolo(r, ' ');
 /* todas as cores usadas no estoque (caixetas, letras, baldinhos...), com a bolinha de cada uma */
+/* cores dos seus rolos de filamento (o nome da cor PSN + qual filamento é), para escolher no cadastro */
+function coresDosRolos() {
+  const m = new Map();
+  for (const r of S.rolos.slice().sort((a, b) => (a.arquivado ? 1 : 0) - (b.arquivado ? 1 : 0) || a.num - b.num)) {
+    const n = String(r.cor || '').trim(); if (!n) continue;
+    const k = semAcento(n), o = m.get(k) || { nome: n, hex: r.hex, fil: [] };
+    const f = [r.marca, r.fab].filter(Boolean).join(' ').trim(); if (f && !o.fil.includes(f)) o.fil.push(f);
+    m.set(k, o);
+  }
+  return [...m.values()].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+}
+const hexDaCorFil = nome => { const o = coresDosRolos().find(x => semAcento(x.nome) === semAcento(nome)); return o && o.hex ? o.hex : hexDaCor(nome); };
+/* <option>s de cor: primeiro as dos seus filamentos, depois as outras */
+function opcoesCores(sel, outras) {
+  const F = coresDosRolos(), ks = new Set(F.map(x => semAcento(x.nome))), s = semAcento(sel || '');
+  const op = (n, rot) => `<option value="${esc(n)}" ${semAcento(n) === s ? 'selected' : ''}>${esc(rot || n)}</option>`;
+  const resto = (outras || CORES.map(x => ({ nome: x[0] }))).filter(x => !ks.has(semAcento(x.nome)));
+  return (F.length ? `<optgroup label="🧵 Meus filamentos">${F.map(x => op(x.nome, x.nome + (x.fil.length ? ' — ' + x.fil.join(', ') : ''))).join('')}</optgroup><optgroup label="Outras cores">` : '') +
+    resto.map(x => op(x.nome)).join('') + (F.length ? '</optgroup>' : '');
+}
 function coresDoEstoque() {
   const m = new Map();
   const add = (n, h) => { n = String(n || '').trim(); if (!n || n === 'Única') return; const k = semAcento(n); if (!m.has(k)) m.set(k, { nome: n, hex: h }); };
@@ -4458,7 +4478,7 @@ document.addEventListener('click', async e => {
       const le = $('#novaLetra') ? $('#novaLetra').value : '';
       const nome = le ? base + ' / ' + le : base;
       if (c.colunas.some(x => x.nome.toLowerCase() === nome.toLowerCase())) { toast('Essa cor já existe.'); break; }
-      acao('nova cor ' + nome, () => c.colunas.push({ id: 'c' + uid(), nome, base, letra: le, hex1: hexDaCor(base), hex2: le ? hexDaCor(le) : '', bicolor: !!le && c.id !== 'letras' })); break; }
+      acao('nova cor ' + nome, () => c.colunas.push({ id: 'c' + uid(), nome, base, letra: le, hex1: hexDaCorFil(base), hex2: le ? hexDaCorFil(le) : '', bicolor: !!le && c.id !== 'letras' })); break; }
     case 'excluirCol': { const c = cat(UI.cadCat), co = c.colunas.find(x => x.id === b.dataset.id);
       const tot = c.linhas.reduce((s, l) => s + (ativo(c, l.id, co.id) ? (Q[chave(c.id, l.id, co.id)] || 0) : 0), 0);
       if (await confirmar('Excluir cor?', `A coluna <b>${esc(co.nome)}</b> vai sair de ${esc(c.nome)}${tot ? ` (soma <b>${tot}</b> peças em estoque)` : ''}. O histórico fica guardado.`, 'Excluir', true))
@@ -4612,4 +4632,4 @@ iniciarNuvem();
 </body>
 </html>
 
-<!-- telefone formatado -->
+<!-- cores dos filamentos no cadastro -->

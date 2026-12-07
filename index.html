@@ -2531,7 +2531,10 @@ const etapaOrdem = o => o.fim ? 'pronta' : o.partes.length && o.partes.every(p =
 const nomeParte = p => p.nome || p.cor || 'Parte';
 function partesDoItem(c, l, co, q) {
   const vz = v => (num(v) > 0 ? round2(num(v) * q) : null);
-  if (temPartes(l)) return l.partes.map(p => ({ id: 'pp' + uid(), nome: p.nome || '', cor: corDaParte(p, co), g: vz(p.g), min: vz(p.min), feito: null }));
+  if (temPartes(l)) return l.partes.flatMap(p => { const vezes = Math.max(1, Math.round(num(p.vezes) || 1));
+    if (vezes === 1) return [{ id: 'pp' + uid(), nome: p.nome || '', cor: corDaParte(p, co), g: vz(p.g), min: vz(p.min), feito: null }];
+    const n = vezes * q;   // mesa que se imprime várias vezes: uma linha para cada vez (gramas e minutos de 1 mesa)
+    return Array.from({ length: n }, (_, k) => ({ id: 'pp' + uid(), nome: (p.nome || corDaParte(p, co) || 'Parte') + ' (' + (k + 1) + 'ª de ' + n + ')', cor: corDaParte(p, co), g: num(p.g) > 0 ? round2(num(p.g)) : null, min: num(p.min) > 0 ? round2(num(p.min)) : null, feito: null })); });
   const lista = co.letra ? [co.base || co.nome, co.letra] : [co.nome === 'Única' ? '' : (co.base || co.nome)];
   return lista.map((cor, i) => ({ id: 'pp' + uid(), nome: '', cor, g: i ? null : vz(pesoPadrao(c, l)), min: i ? null : vz(tempoPadrao(c, l)), feito: null }));
 }
@@ -2934,17 +2937,19 @@ function nomesCoresItem(c, l) {
   return { c1: b.length === 1 && b[0] !== 'Única' ? b[0] : '', c2: t.length === 1 ? t[0] : '', tem2: cols.some(co => co.letra) };
 }
 function corDaParte(p, co) { if (p.cor === '@1') return co ? (co.base || co.nome) : ''; if (p.cor === '@2') return co ? (co.letra || '') : ''; return p.cor || ''; }
-function somarPartes(l) { if (!temPartes(l)) return; const g = l.partes.reduce((s, p) => s + num(p.g), 0), m = l.partes.reduce((s, p) => s + num(p.min), 0); l.peso = g > 0 ? Math.round(g * 100) / 100 : null; l.tempo = m > 0 ? Math.round(m * 100) / 100 : null; }
+const vezesP = p => Math.max(1, Math.round(num(p.vezes) || 1));
+function somarPartes(l) { if (!temPartes(l)) return; const g = l.partes.reduce((s, p) => s + num(p.g) * vezesP(p), 0), m = l.partes.reduce((s, p) => s + num(p.min) * vezesP(p), 0); l.peso = g > 0 ? Math.round(g * 100) / 100 : null; l.tempo = m > 0 ? Math.round(m * 100) / 100 : null; }
 function htmlPartes(c, l) {
   const n = nomesCoresItem(c, l);
   const fixa = soUnica(c, l) && !l.partes.some(p => p.cor === '@1' || p.cor === '@2');
   const ops = sel => `<option value="" ${!sel ? 'selected' : ''}>— escolha a cor —</option>` + (fixa ? '' : `<option value="@1" ${sel === '@1' ? 'selected' : ''}>${n.c1 ? esc(n.c1) + ' (1ª cor)' : '1ª cor da peça'}</option>`) +
     (!fixa && n.tem2 ? `<option value="@2" ${sel === '@2' ? 'selected' : ''}>${n.c2 ? esc(n.c2) + ' (2ª cor)' : '2ª cor da peça'}</option>` : '') +
     (fixa ? '' : `<option disabled>── cor fixa ──</option>`) + opcoesCores(sel && sel[0] !== '@' ? sel : '', coresDoEstoque());
-  return `<div class="lin-partes"><span class="peq"><b>🎨 Partes e cores desta peça</b> <span class="muted">(${fixa ? 'escolha a cor do rolo; se tiver mais de uma, use + Outra cor' : 'dê um nome a cada parte (ex.: Base) e coloque gramas e minutos de 1 peça'})</span></span>` +
+  return `<div class="lin-partes"><span class="peq"><b>🎨 Partes e cores desta peça</b> <span class="muted">(${fixa ? 'uma linha por mesa do fatiador: nome (ex.: Mesa 1), cor do rolo, gramas e minutos dessa mesa, e × quantas vezes ela é impressa' : 'uma linha por mesa do fatiador: nome (ex.: Mesa 1), cor, gramas e minutos dessa mesa, e × quantas vezes ela é impressa'})</span></span>` +
     l.partes.map((p, i) => `<div class="parte" data-pi="${i}"><input type="text" data-cad="parNome" value="${esc(p.nome || '')}" placeholder="nome da parte (ex.: Base)" style="width:150px"><select data-cad="parCor">${ops(p.cor)}</select>
       <input type="text" inputmode="decimal" data-cad="parG" value="${fmtIn(p.g)}" placeholder="g" class="num-p"><span class="peq muted">g</span>
       <input type="text" inputmode="decimal" data-cad="parMin" value="${fmtIn(p.min)}" placeholder="min" class="num-p"><span class="peq muted">min</span>
+      <span class="peq muted">×</span><input type="text" inputmode="numeric" data-cad="parVezes" value="${vezesP(p) > 1 ? vezesP(p) : ''}" placeholder="1" title="Quantas vezes você imprime esta mesa para fazer 1 peça" class="num-p" style="width:46px;flex:0 0 46px"><span class="peq muted">vez(es)</span>
       <button class="btn mini borda" data-a="parRem" data-id="${l.id}" data-pi="${i}" title="Tirar esta cor">✕</button></div>`).join('') +
     `<div class="parte"><button class="btn mini borda" data-a="parAdd" data-id="${l.id}">+ Outra parte / cor</button>
       <span class="peq muted">Total: <b>${fmtN(l.peso || 0, 2)} g</b> · <b>${fmtN(l.tempo || 0, 0)} min</b></span></div></div>`;
@@ -3049,7 +3054,7 @@ function gramasPorCor(m) {
     const c = cat(ln.cat), l = c && c.linhas.find(x => x.id === ln.lin), co = l && c.colunas.find(x => x.id === ln.col), q = Math.round(num(ln.q));
     if (!co || !(q > 0)) return null;
     const add = (nome, g) => { if (!nome || nome === 'Única' || !(g > 0)) return false; const k = semAcento(nome), a = need.get(k); need.set(k, { nome: a ? a.nome : nome, g: (a ? a.g : 0) + g * q }); return true; };
-    if (temPartes(l)) { for (const p of l.partes) if (num(p.g) > 0 && !add(corDaParte(p, co), num(p.g))) return null; alguma = true; }
+    if (temPartes(l)) { for (const p of l.partes) if (num(p.g) > 0 && !add(corDaParte(p, co), num(p.g) * vezesP(p))) return null; alguma = true; }
     else { const pg = String(ln.peso ?? '').trim() === '' ? num(pesoPadrao(c, l)) : num(ln.peso); if (co.letra || !(pg > 0) || !add(co.base || co.nome, pg)) return null; }
   }
   return alguma ? [...need.values()] : null;   // só preenche sozinho quando tem peça separada por cor
@@ -5124,6 +5129,7 @@ document.addEventListener('change', async e => {
     const nv = v === '' ? null : Math.max(0, num(v));
     if (t.dataset.cad === 'linPeso' && l) acao('peso de ' + l.nome, () => { l.peso = nv; });
     const pi = t.closest('[data-pi]') ? +t.closest('[data-pi]').dataset.pi : -1, par = temPartes(l) ? l.partes[pi] : null;
+    if (par && t.dataset.cad === 'parVezes') acao('vezes de ' + l.nome, () => { const n = Math.round(num(v)); if (n > 1) par.vezes = n; else delete par.vezes; somarPartes(l); });
     if (par && t.dataset.cad === 'parNome') acao('nome da parte de ' + l.nome, () => { if (v) par.nome = v; else delete par.nome; });
     if (par && t.dataset.cad === 'parCor') acao('cor de ' + l.nome, () => { par.cor = v; });
     if (par && (t.dataset.cad === 'parG' || t.dataset.cad === 'parMin')) acao((t.dataset.cad === 'parG' ? 'gramas' : 'minutos') + ' de ' + l.nome, () => { par[t.dataset.cad === 'parG' ? 'g' : 'min'] = nv; somarPartes(l); });
@@ -5207,4 +5213,4 @@ iniciarNuvem();
 </body>
 </html>
 
-<!-- histórico de impressão na produção -->
+<!-- partes por mesa (× vezes) -->

@@ -274,6 +274,34 @@ html.trancado #portao{display:flex}
   .cli-item{cursor:pointer}.cli-item:hover{border-color:var(--roxo)}
   .cli-grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:0 12px}
   .cli-card .linha-btns{gap:6px}
+.bolinha.bp{width:14px;height:14px}
+.kanban{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;align-items:start;margin-top:12px}
+.kb-col{background:#f3eef9;border-radius:14px;padding:10px;min-height:120px}.kb-col.kb-imprimindo{background:#fbf5e3}.kb-col.kb-acabamento{background:#eaf6ec}
+.kb-vazio{text-align:center;padding:20px 0}
+.kb-col .ord-card{padding:9px 10px}.kb-col .ord-topo{flex-direction:column;gap:4px}.kb-col .ord-topo>div:last-child{text-align:left!important}
+.kb-col .ord-barra{width:100%}.kb-col .ord-parte{padding:5px 6px}.kb-col .linha-btns .btn{font-size:.78rem}
+@media (max-width:1000px){.kanban{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:640px){.kanban{grid-template-columns:1fr}}
+.kb-col.kb-imp{background:#fdeeee}
+.kb-rola{max-height:68vh;overflow-y:auto;overscroll-behavior:contain;padding-right:2px}
+.kb-filtro{width:100%}
+.imp-card{border-left-color:#e8a0a0}.imp-card .plano-btns{margin-top:4px}
+h2.prod-etapa{font-size:1.05rem;margin:0 0 4px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+h2.prod-etapa .badge{background:var(--roxo);color:#fff;border-radius:999px;padding:0 8px;font-size:.8rem}
+.ord-card{background:#fff;border:1px solid #e8e1f0;border-left:5px solid #c9b8e0;border-radius:12px;padding:10px 12px;margin:8px 0}
+.ord-card.ord-imprimindo{border-left-color:#E0A800}.ord-card.ord-acabamento{border-left-color:var(--ok)}
+.ord-topo{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.ord-barra{width:110px;height:8px;background:#eee6f5;border-radius:99px;overflow:hidden;margin-top:4px}.ord-barra i{display:block;height:100%;background:var(--ok)}
+.ord-partes{margin-top:8px;display:flex;flex-direction:column;gap:4px}
+.ord-parte{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:5px 8px;border-radius:8px;background:#faf7fd}
+.ord-parte.feita{background:#eef8f0}.ord-parte.feita b{color:var(--suave)}
+.ord-dlg{display:flex;gap:8px;align-items:flex-start;padding:8px 0;border-bottom:1px solid #eee}.ord-sel input{width:20px;height:20px;margin-top:2px}
+.gi-item{border:1px solid #ece4f5;border-radius:12px;padding:8px;margin-bottom:8px;background:#fff}
+.gi-linha{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.gi-dest{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px}.gi-tipo{cursor:pointer;display:inline-flex;gap:4px;align-items:center;font-size:.82rem;padding:3px 10px}.gi-tipo input{width:auto;margin:0}.gi-tipo.ativo{background:var(--roxo);color:#fff}
+.gi-sub{background:#faf7fd;border-radius:10px;padding:8px;margin-top:6px}.gi-subl{align-items:end;margin-bottom:4px}.gi-desc{flex:2;min-width:180px}.gi-cat{flex:1;min-width:120px}.gi-val{width:100px}
+.gi-formas{display:flex;flex-wrap:wrap;gap:6px}.gi-forma{cursor:pointer;display:inline-flex;gap:5px;align-items:center}.gi-forma input{width:auto;margin:0}
+.gi-forma.ativo{background:var(--roxo);color:#fff}
 </style>
 </head>
 <body>
@@ -888,7 +916,7 @@ function somar(k, d) {
 const SECOES_APP = [
   { id: 'resumo', nome: 'Resumo da empresa', vistas: [['painel', 'Resumo']] },
   { id: 'estoque', nome: 'Estoque', vistas: [['estoque', 'Estoque'], ['contagem', 'Contagem'], ['cadastros', 'Cadastros']] },
-  { id: 'impressoes', nome: 'Impressões', vistas: [['imprimir', 'O que imprimir'], ['impressao', 'Registrar impressão'], ['perdas', 'Perdas'], ['filamentos', 'Filamentos']] },
+  { id: 'impressoes', nome: 'Impressões', vistas: [['producao', '🏭 Produção'], ['impressao', 'Registrar impressão'], ['perdas', 'Perdas'], ['filamentos', 'Filamentos']] },
   { id: 'clientes', nome: 'Clientes', vistas: [['pedidos', 'Pedidos'], ['clientes', 'Clientes']] },
   { id: 'financeiro', nome: 'Financeiro', vistas: [['fin:resumo', 'Resumo do mês'], ['fin:lanc', 'Entradas e saídas'], ['fin:contas', 'Contas a pagar'], ['fin:fixas', 'Contas fixas'], ['fin:compras', 'Lista de compras'], ['precos', 'Preços'], ['orcamento', 'Orçamento']] },
   { id: 'backup', nome: 'Backup', vistas: [['backup', 'Backup e planilha']] }
@@ -898,7 +926,8 @@ const vistaAtual = () => UI.vista === 'financeiro' ? 'fin:' + (UI.finAba || 'res
 const secaoAtual = () => SECOES_APP.find(x => x.vistas.some(v => v[0] === vistaAtual())) || SECOES_APP.find(x => x.id === (UI.vista === 'movimentos' ? 'estoque' : 'resumo'));
 
 function render() {
-  if (UI.vista === 'movimentos') UI.vista = 'estoque';   // a aba Movimentos saiu (o histórico fica em cada item)
+  if (UI.vista === 'movimentos') UI.vista = 'estoque';
+  if (UI.vista === 'imprimir') UI.vista = 'producao';   // "O que imprimir" agora é uma coluna da Produção   // a aba Movimentos saiu (o histórico fica em cada item)
   ordenarABC(S);
   calcular();
   const itens = todosItens();
@@ -915,19 +944,21 @@ function render() {
   $('#abas').innerHTML = SECOES_APP.map(x => `<button class="${sa && sa.id === x.id ? 'ativa' : ''}" data-a="vista" data-v="${esc(UI.ultSub[x.id] || x.vistas[0][0])}">${x.nome}${
       x.id === 'impressoes' ? badge(nImp, 'var(--zero)') : x.id === 'clientes' ? badge(nCli, nCliAtr ? 'var(--zero)' : '#E0A800') : x.id === 'estoque' ? badge(nCont) : x.id === 'financeiro' ? badge(nFin, 'var(--zero)') : ''}</button>`).join('');
   const subHtml = sa && sa.vistas.length > 1 ? `<div class="subabas">${sa.vistas.map(([id, nome]) => `<button class="chip ${va === id ? 'ativo' : ''}" data-a="vista" data-v="${id}">${nome}${
-      id === 'imprimir' ? badge(nImp, 'var(--zero)') : id === 'pedidos' ? badge(nCli, nCliAtr ? 'var(--zero)' : '#E0A800') : id === 'filamentos' ? badge(nFil, '#E0A800') : id === 'contagem' ? badge(nCont) : id === 'fin:contas' ? badge(nAb, nFin ? 'var(--zero)' : 'var(--roxo)') : id === 'fin:compras' ? badge(comprasAbertas().length, 'var(--roxo)') : ''}</button>`).join('')}</div>` : '';
+      id === 'producao' ? badge(nImp, 'var(--zero)') + badge(ordensAbertas().length, filamentoProducao().some(x => x.falta) ? 'var(--zero)' : 'var(--roxo)') : id === 'pedidos' ? badge(nCli, nCliAtr ? 'var(--zero)' : '#E0A800') : id === 'filamentos' ? badge(nFil, '#E0A800') : id === 'contagem' ? badge(nCont) : id === 'fin:contas' ? badge(nAb, nFin ? 'var(--zero)' : 'var(--roxo)') : id === 'fin:compras' ? badge(comprasAbertas().length, 'var(--roxo)') : ''}</button>`).join('')}</div>` : '';
   const bd = $('#btnDesfazer');
   const u = pilhaDesfazer[pilhaDesfazer.length - 1];
   bd.disabled = !u;
   bd.querySelector('.desc').textContent = u ? 'Desfazer: ' + u.desc : 'Desfazer';
-  const f = { painel: telaPainel, estoque: telaEstoque, imprimir: telaImprimir, contagem: telaContagem, cadastros: telaCadastros, backup: telaBackup, impressao: telaImpressao, perdas: telaPerdas, movimentos: telaMovimentos, filamentos: telaFilamentos, precos: telaPrecos, orcamento: telaOrcamento, financeiro: telaFinanceiro, pedidos: telaPedidos, clientes: telaClientes }[UI.vista] || telaPainel;
+  const f = { painel: telaPainel, estoque: telaEstoque, imprimir: telaImprimir, contagem: telaContagem, cadastros: telaCadastros, backup: telaBackup, impressao: telaImpressao, perdas: telaPerdas, movimentos: telaMovimentos, filamentos: telaFilamentos, precos: telaPrecos, orcamento: telaOrcamento, financeiro: telaFinanceiro, pedidos: telaPedidos, clientes: telaClientes, producao: telaProducao }[UI.vista] || telaPainel;
   const app = $('#app');
   const foco = document.activeElement && document.activeElement.id;
   // guarda onde cada grade estava rolada para o lado (para não voltar ao começo depois de mexer no estoque)
-  const rolagem = {};
+  const rolagem = {}, rolagemV = {};
   for (const el of document.querySelectorAll('[data-rol]')) rolagem[el.dataset.rol] = el.scrollLeft;
+  for (const el of document.querySelectorAll('[data-rolv]')) rolagemV[el.dataset.rolv] = el.scrollTop;
   app.innerHTML = subHtml + f(itens);
   for (const el of document.querySelectorAll('[data-rol]')) if (rolagem[el.dataset.rol]) el.scrollLeft = rolagem[el.dataset.rol];
+  for (const el of document.querySelectorAll('[data-rolv]')) if (rolagemV[el.dataset.rolv]) el.scrollTop = rolagemV[el.dataset.rolv];
   if (foco && document.getElementById(foco)) { const el = document.getElementById(foco); el.focus(); if (el.setSelectionRange && el.type === 'search') el.setSelectionRange(el.value.length, el.value.length); }
   barraContagem();
 }
@@ -951,7 +982,7 @@ const FIN_GRUPOS = {
     cats: ['Pró-labore', 'Retirada'] }
 };
 const FIN_ENT_CATS = ['Vendas', 'Encomendas', 'Feira / evento', 'Outras entradas'];
-const FIN_FORMAS = ['Pix', 'Dinheiro', 'Cartão de crédito', 'Cartão de débito', 'Transferência', 'Boleto'];
+const FIN_FORMAS = ['Pix', 'Dinheiro', 'Cartão de crédito', 'Cartão de débito', 'Transferência', 'Boleto', 'Empréstimo'];
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const mesDe = iso => String(iso || '').slice(0, 7);
 const nomeMes = m => { const [a, b] = m.split('-').map(Number); const t = MESES[b - 1]; return t[0].toUpperCase() + t.slice(1) + ' de ' + a; };
@@ -1098,7 +1129,7 @@ function finResumo() {
 function finLinhaConta(l) {
   const d = diasAte(l.data);
   const st = d < 0 ? `<span class="tag zero">atrasada ${-d} ${-d === 1 ? 'dia' : 'dias'}</span>` : d === 0 ? '<span class="tag zero">vence hoje</span>' : d <= 3 ? `<span class="tag baixo">vence em ${d} ${d === 1 ? 'dia' : 'dias'}</span>` : `<span class="tag">${dataBr(l.data)}</span>`;
-  return `<tr><td>${st}</td><td><b>${esc(l.desc)}</b><br><span class="peq muted">${esc(l.cat || '')}${l.parc ? ' · parcela ' + l.parc : ''}</span></td><td style="text-align:right;white-space:nowrap"><b>${fmtR(l.valor)}</b></td>
+  return `<tr><td>${st}</td><td><b>${esc(l.desc)}</b><br><span class="peq muted">${esc(l.cat || '')}${l.parc ? ' · parcela ' + l.parc : ''}${l.cartao ? ' · ' + esc(l.cartao) : ''}</span></td><td style="text-align:right;white-space:nowrap"><b>${fmtR(l.valor)}</b></td>
     <td style="text-align:right;white-space:nowrap"><button class="btn mini ok" data-a="finPagar" data-id="${l.id}">✓ Paguei</button> <button class="btn mini borda" data-a="finEditar" data-id="${l.id}" aria-label="Editar">✎</button></td></tr>`;
 }
 function finLancamentos() {
@@ -1158,7 +1189,235 @@ function finFixasTela() {
 }
 
 /* ---------- formulários ---------- */
+/* Novo gasto: vários itens numa compra só; parcelamento só para cartão de crédito, boleto e empréstimo.
+   Cada item pode ir para o estoque: 🧵 filamento (cria o rolo; cor nova = filamento novo) ou 📦 produto (entrada no estoque; dá para criar item/cor novos). */
+const FORMAS_AVISTA = ['Pix', 'Dinheiro', 'Cartão de débito', 'Transferência'];
+const FORMAS_PARC = { 'Cartão de crédito': 'Qual cartão?', 'Boleto': 'De quem é o boleto? (loja, empresa)', 'Empréstimo': 'Qual banco ou pessoa?' };
+const grupoDaCat = cat => { const g = Object.entries(FIN_GRUPOS).find(([, o]) => o.cats.some(c => semAcento(c) === semAcento(cat))); return g ? g[0] : null; };
+function dividirParcelas(total, n) { const cada = Math.floor(total / n * 100) / 100, r = Array(n).fill(cada); r[n - 1] = round2(total - cada * (n - 1)); return r; }
+/* filamento que você já teve: mesmo nome do fabricante (e mesma marca, se informada) */
+function filConhecido(marca, fab) {
+  const f = semAcento(fab), m = semAcento(marca); if (!f) return null;
+  const rs = S.rolos.filter(r => semAcento((r.fab || '').trim() || r.cor) === f);
+  return rs.filter(r => !m || semAcento(r.marca) === m).pop() || rs.filter(r => !(r.marca || '').trim()).pop() || null;   // rolo antigo sem marca também vale
+}
+function htmlSubFil(i) {
+  return `<div class="linha-btns gi-subl">
+      <label class="mini-campo">Marca<input type="text" name="marca_${i}" list="dlGiMarcas" placeholder="ex.: Esun" style="width:120px"></label>
+      <label class="mini-campo" style="flex:1;min-width:150px">Cor do fabricante<input type="text" name="fab_${i}" list="dlGiFab" placeholder="como vem na embalagem" style="width:100%"></label>
+      <label class="mini-campo">Rolos<input type="text" inputmode="numeric" name="qtdr_${i}" value="1" style="width:55px"></label>
+      <label class="mini-campo">g por rolo<input type="text" inputmode="decimal" name="tam_${i}" value="1000" style="width:70px"></label></div>
+    <div class="linha-btns gi-subl gi-novo" style="display:none">
+      <label class="mini-campo" style="flex:1;min-width:150px">Cor nos produtos<input type="text" name="cor_${i}" list="dlGiCores" placeholder="toque e escolha" style="width:100%"></label>
+      <label class="mini-campo">Amostra<input type="color" name="hex_${i}" value="#cccccc"></label>
+      <label class="mini-campo">Material<input type="text" name="mat_${i}" list="dlGiMat" value="PLA" style="width:90px"></label></div>
+    <p class="peq gi-st" style="margin:4px 0 0"></p>`;
+}
+function htmlSubEst(i) {
+  const cs = S.categorias.slice().sort((a, b) => (origemCat(b) === 'compro') - (origemCat(a) === 'compro') || abc(a, b));
+  return `<div class="linha-btns gi-subl">
+      <label class="mini-campo">Categoria<select name="pcat_${i}"><option value="">— escolha —</option>${cs.map(c => `<option value="${c.id}">${esc(c.nome)}${origemCat(c) === 'compro' ? '' : ' (impressos)'}</option>`).join('')}</select></label>
+      <label class="mini-campo">Item<select name="plin_${i}"><option value="">— escolha a categoria —</option></select></label>
+      <label class="mini-campo">Cor<select name="pcol_${i}"><option value="">—</option></select></label>
+      <label class="mini-campo">Quantidade<input type="text" inputmode="decimal" name="pq_${i}" value="1" style="width:65px"></label></div>
+    <div class="linha-btns gi-subl"><label class="mini-campo gi-pnovo" style="display:none;flex:1">Nome do item novo<input type="text" name="pnovo_${i}" style="width:100%"></label>
+      <label class="mini-campo gi-pcnova" style="display:none;flex:1">Nome da cor nova<input type="text" name="pcor_${i}" list="dlGiCores" style="width:100%"></label></div>
+    <p class="peq gi-st" style="margin:4px 0 0"></p>`;
+}
+const opsLinEst = cid => { const c = cat(cid); return c ? `<option value="">— escolha —</option>` + c.linhas.map(l => `<option value="${l.id}">${esc(l.nome)}</option>`).join('') + `<option value="__novo">+ Item novo…</option>` : `<option value="">— escolha a categoria —</option>`; };
+const opsColEst = (cid, lid) => { const c = cat(cid); if (!c) return '<option value="">—</option>';
+  const at = lid && lid !== '__novo' ? c.colunas.filter(co => ativo(c, lid, co.id)) : [], out = c.colunas.filter(co => !at.includes(co));
+  return (at.length ? at : []).concat(out).map(co => `<option value="${co.id}">${esc(co.nome === 'Única' ? 'Única (sem cor)' : co.nome)}${at.length && !at.includes(co) ? ' (nova neste item)' : ''}</option>`).join('') + `<option value="__nova">+ Cor nova…</option>`; };
+
+async function finNovoGasto(comoConta, pre) {
+  pre = pre || {};
+  const cats = [...new Set([...Object.values(FIN_GRUPOS).flatMap(g => g.cats), ...S.finLanc.filter(x => x.tipo === 'sai').map(x => x.cat).filter(Boolean)])];
+  const cartoes = [...new Set(S.finLanc.map(x => x.cartao).filter(Boolean))];
+  const fabs = [...new Map(S.rolos.slice().reverse().map(r => [semAcento((r.fab || '').trim() || r.cor), r])).values()];
+  const formaIni = FORMAS_AVISTA.includes(pre.forma) || FORMAS_PARC[pre.forma] ? pre.forma : 'Pix';
+  const linhaItem = (i, it) => `<div class="gi-item" data-gi="${i}"><div class="gi-linha">
+      <input type="text" name="desc_${i}" value="${esc(it.desc || '')}" placeholder="o que foi comprado (ex.: Filamento preto)" class="gi-desc">
+      <input type="text" name="cat_${i}" list="dlFinCats" value="${esc(it.cat || '')}" placeholder="categoria" class="gi-cat">
+      <input type="text" inputmode="decimal" name="val_${i}" value="${fmtIn(it.valor)}" placeholder="R$ 0,00" class="gi-val">
+      <button type="button" class="btn mini borda" data-gi-rem="${i}" title="Tirar este item">✕</button></div>
+    <div class="gi-dest"><span class="peq muted">Vai para o estoque?</span>${[['gasto', 'Não, só o gasto'], ['fil', '🧵 Filamento'], ['est', '📦 Produto do estoque']].map(([v, n]) => `<label class="chip gi-tipo"><input type="radio" name="tipo_${i}" value="${v}" ${v === 'gasto' ? 'checked' : ''}> ${n}</label>`).join('')}</div>
+    <div class="gi-sub"></div></div>`;
+  const corpo = `<label class="campo"><span>${comoConta ? 'Vencimento' : 'Data da compra'}</span><input type="date" name="data" value="${esc(pre.data || hojeISO())}" required style="width:auto"></label>
+    <div class="campo"><span>O que foi comprado <span class="muted peq">(um item por linha; o valor é o total de cada item)</span></span>
+      <div id="giItens">${linhaItem(0, pre)}</div>
+      <div class="linha-btns" style="margin-top:6px;justify-content:space-between"><button type="button" class="btn mini borda" id="giAdd">+ Outro item</button><span>Total: <b id="giTotal">R$ 0,00</b></span></div></div>
+    <datalist id="dlFinCats">${cats.map(c => `<option value="${esc(c)}">`).join('')}</datalist><datalist id="dlCartoes">${cartoes.map(c => `<option value="${esc(c)}">`).join('')}</datalist>
+    <datalist id="dlGiMarcas">${[...new Set(S.rolos.map(x => (x.marca || '').trim()).filter(Boolean))].sort().map(x => `<option value="${esc(x)}">`).join('')}</datalist>
+    <datalist id="dlGiFab">${fabs.map(r => `<option value="${esc((r.fab || '').trim() || r.cor)}">${esc(r.marca || '')} → ${esc(r.cor)}</option>`).join('')}</datalist>
+    <datalist id="dlGiCores">${coresDoEstoque().map(c => `<option value="${esc(c.nome)}">`).join('')}</datalist>
+    <datalist id="dlGiMat">${['PLA', 'PLA Matte', 'PLA Silk', 'PETG', 'ABS', 'TPU'].map(m => `<option value="${m}">`).join('')}</datalist>
+    <label class="campo"><span>Tipo de gasto <span class="muted peq">(se a categoria não disser sozinha)</span></span><select name="grupo">${Object.entries(FIN_GRUPOS).map(([g, o]) => `<option value="${g}" ${(pre.grupo || 'producao') === g ? 'selected' : ''}>${o.nome} — ${o.dica}</option>`).join('')}</select></label>
+    <div class="campo"><span>Pago com</span><div class="gi-formas">${[...FORMAS_AVISTA, ...Object.keys(FORMAS_PARC)].map(f => `<label class="chip gi-forma"><input type="radio" name="forma" value="${f}" ${f === formaIni ? 'checked' : ''}> ${f}</label>`).join('')}</div></div>
+    <div id="giAvista"><label class="campo" style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" name="aberta" ${comoConta ? 'checked' : ''} style="width:auto"><span style="margin:0">Ainda não paguei (vai para <b>Contas a pagar</b>)</span></label>
+      <p class="peq muted" style="margin:0">Pix, dinheiro e débito: pago no mesmo dia.</p></div>
+    <div id="giParc" class="cartao" style="background:#faf7fd;box-shadow:none;padding:12px;margin:4px 0 0">
+      <label class="campo"><span id="giQual">Qual cartão?</span><input type="text" name="cartao" list="dlCartoes" placeholder="ex.: Nubank"></label>
+      <div class="linha-btns" style="align-items:end">
+        <label class="campo"><span>Em quantas vezes</span><input type="text" inputmode="numeric" name="parcelas" value="1" style="width:80px"></label>
+        <label class="campo"><span>Data da 1ª parcela</span><input type="date" name="data1" style="width:auto"></label>
+        <label class="campo"><span>De quantos em quantos dias</span><input type="text" inputmode="numeric" name="intervalo" value="30" style="width:90px"></label></div>
+      <p class="peq muted" style="margin:6px 0 0">30 dias = todo mês no mesmo dia. Todas as parcelas vão para <b>Contas a pagar</b>, cada uma na sua data.</p>
+      <p class="peq" id="giPrev" style="margin:6px 0 0"></p></div>`;
+  let nItens = 1;
+  const d = await formulario(comoConta ? 'Nova conta a pagar' : 'Novo gasto', corpo, 'Salvar', f => {
+    const E = (n, i) => f.elements[n + '_' + i];
+    const itensDe = () => [...f.querySelectorAll('.gi-item')].map(el => { const i = el.dataset.gi; return { desc: E('desc', i).value.trim(), cat: E('cat', i).value.trim(), valor: round2(num(E('val', i).value)) }; });
+    const forma = () => (f.querySelector('input[name=forma]:checked') || {}).value;
+    let data1Mexeu = false;
+    const sugData1 = () => { if (data1Mexeu || !f.data.value) return; f.data1.value = forma() === 'Boleto' ? f.data.value : datasParcelas(f.data.value, 2, 30)[1]; };
+    const tipoDe = i => (f.querySelector(`input[name=tipo_${i}]:checked`) || {}).value;
+    const mexeuTipo = new Set();
+    const montarSub = i => { const el = f.querySelector(`.gi-item[data-gi="${i}"] .gi-sub`), t = tipoDe(i);
+      el.innerHTML = t === 'fil' ? htmlSubFil(i) : t === 'est' ? htmlSubEst(i) : ''; el.style.display = t === 'gasto' ? 'none' : '';
+      if (t === 'fil' && !E('cat', i).value.trim()) E('cat', i).value = 'Filamento'; statusItem(i); };
+    const statusItem = i => {
+      const it = f.querySelector(`.gi-item[data-gi="${i}"]`), st = it && it.querySelector('.gi-st'); if (!st) return; const t = tipoDe(i), val = round2(num(E('val', i).value));
+      if (t === 'fil') {
+        const conh = filConhecido(E('marca', i).value, E('fab', i).value), nv = it.querySelector('.gi-novo'), q = Math.max(1, Math.round(num(E('qtdr', i).value) || 1));
+        nv.style.display = conh || !E('fab', i).value.trim() ? 'none' : '';
+        let antes = 0; for (const el of f.querySelectorAll('.gi-item')) { const j = el.dataset.gi; if (j === String(i)) break; if (tipoDe(j) === 'fil' && E('qtdr', j)) antes += Math.max(1, Math.round(num(E('qtdr', j).value) || 1)); }
+        const prox = S.rolos.reduce((a, b) => Math.max(a, b.num), 0) + 1 + antes, nums = Array.from({ length: q }, (_, k) => 'nº ' + (prox + k)).join(', ');
+        st.innerHTML = !E('fab', i).value.trim() ? '<span class="muted">Escreva a cor do fabricante (como vem na embalagem).</span>'
+          : conh ? `✓ Você já tem esse filamento: vira a cor <b>${esc(conh.cor)}</b> nos produtos. Vou cadastrar ${q > 1 ? 'os rolos' : 'o rolo'} <b>${nums}</b>${val > 0 ? ` (${fmtR(val / q)} cada)` : ''}.`
+          : `🆕 <b>Filamento novo.</b> Escolha uma vez a cor que ele vira nos produtos; da próxima vez o sistema lembra. Vou cadastrar ${q > 1 ? 'os rolos' : 'o rolo'} <b>${nums}</b>.`;
+      } else if (t === 'est') {
+        const c = cat(E('pcat', i).value), lid = E('plin', i).value, cid = E('pcol', i).value, q = num(E('pq', i).value);
+        it.querySelector('.gi-pnovo').style.display = lid === '__novo' ? '' : 'none';
+        it.querySelector('.gi-pcnova').style.display = cid === '__nova' ? '' : 'none';
+        if (!c || !lid || !cid) { st.innerHTML = '<span class="muted">Escolha a categoria, o item e a cor.</span>'; return; }
+        const nome = (lid === '__novo' ? E('pnovo', i).value.trim() || 'item novo' : c.linhas.find(l => l.id === lid).nome) + (cid === '__nova' ? ' · ' + (E('pcor', i).value.trim() || 'cor nova') : (c.colunas.find(x => x.id === cid).nome === 'Única' ? '' : ' · ' + c.colunas.find(x => x.id === cid).nome));
+        const k = lid !== '__novo' && cid !== '__nova' ? chave(c.id, lid, cid) : null, tem = k ? (Q[k] || 0) : 0;
+        st.innerHTML = q > 0 ? `✓ Entra no estoque: <b>+${fmtN(q, 2)} ${esc(nome)}</b>${k ? ` (tem ${tem}, fica ${fmtN(tem + q, 2)})` : ' <span class="muted">(vou criar no cadastro)</span>'}${val > 0 ? ` · custo de 1: <b>${fmtR(val / q)}</b>` : ''}` : 'Coloque a quantidade.';
+      }
+    };
+    const atualizar = () => {
+      const tot = itensDe().reduce((s, x) => s + (x.valor > 0 ? x.valor : 0), 0), fo = forma(), parc = !!FORMAS_PARC[fo];
+      f.querySelector('#giTotal').textContent = fmtR(tot);
+      f.querySelector('#giAvista').style.display = parc ? 'none' : '';
+      f.querySelector('#giParc').style.display = parc ? '' : 'none';
+      if (parc) {
+        f.querySelector('#giQual').textContent = FORMAS_PARC[fo];
+        sugData1();
+        const n = Math.max(1, Math.round(num(f.parcelas.value) || 1)), iv = Math.max(1, Math.round(num(f.intervalo.value) || 30)), el = f.querySelector('#giPrev');
+        if (!(tot > 0) || !f.data1.value) el.textContent = '';
+        else { const ds = datasParcelas(f.data1.value, n, iv), vs = dividirParcelas(tot, n);
+          el.innerHTML = n > 1 ? `<b>${n}x de ${fmtR(vs[0])}</b>${vs[n - 1] !== vs[0] ? ` (a última ${fmtR(vs[n - 1])})` : ''} = ${fmtR(tot)} · de ${dataBr(ds[0])} até ${dataBr(ds[n - 1])}` : `1 parcela de <b>${fmtR(tot)}</b> em ${dataBr(ds[0])}`; }
+      }
+      f.querySelectorAll('.gi-forma,.gi-tipo').forEach(l => l.classList.toggle('ativo', l.querySelector('input').checked));
+      f.querySelectorAll('.gi-item').forEach(el => statusItem(el.dataset.gi));
+    };
+    f.data1.addEventListener('input', () => { data1Mexeu = true; });
+    f.data.addEventListener('change', () => { sugData1(); atualizar(); });
+    f.querySelector('#giAdd').onclick = () => { f.querySelector('#giItens').insertAdjacentHTML('beforeend', linhaItem(nItens++, {})); f.querySelector('#giItens .gi-item:last-child .gi-desc').focus(); atualizar(); };
+    f.addEventListener('click', e => { const r = e.target.closest('[data-gi-rem]'); if (!r) return; const ls = f.querySelectorAll('.gi-item');
+      if (ls.length > 1) r.closest('.gi-item').remove(); else { ls[0].querySelectorAll('.gi-linha input').forEach(x => { x.value = ''; }); } atualizar(); });
+    f.addEventListener('change', e => {
+      const n = e.target.name || '', m = /^(\w+)_(\d+)$/.exec(n); if (!m) return; const [, campo, i] = m;
+      if (campo === 'tipo') { mexeuTipo.add(i); montarSub(i); }
+      if (campo === 'pcat') { E('plin', i).innerHTML = opsLinEst(e.target.value); E('pcol', i).innerHTML = opsColEst(e.target.value, ''); const c = cat(e.target.value); if (c && !E('cat', i).value.trim()) E('cat', i).value = ''; }
+      if (campo === 'plin') { E('pcol', i).innerHTML = opsColEst(E('pcat', i).value, e.target.value); if (e.target.value && e.target.value !== '__novo' && !E('desc', i).value.trim()) E('desc', i).value = e.target.selectedOptions[0].textContent; }
+    });
+    f.addEventListener('input', e => {
+      const m = /^(\w+)_(\d+)$/.exec(e.target.name || ''); if (!m) return; const [, campo, i] = m;
+      if (campo === 'cat') { const g = grupoDaCat(e.target.value); if (g) f.grupo.value = g;
+        if (!mexeuTipo.has(i) && tipoDe(i) === 'gasto' && semAcento(e.target.value) === 'filamento') { f.querySelector(`input[name=tipo_${i}][value=fil]`).checked = true; montarSub(i); } }
+      if (campo === 'fab' || campo === 'marca') { const conh = filConhecido(E('marca', i).value, E('fab', i).value);
+        if (conh) { E('cor', i).value = conh.cor; if (conh.hex) E('hex', i).value = conh.hex; if (conh.material) E('mat', i).value = conh.material; if (conh.tam) E('tam', i).value = fmtIn(conh.tam); if (campo === 'fab' && !E('marca', i).value.trim() && conh.marca) E('marca', i).value = conh.marca; }
+        if (!E('desc', i).value.trim() || E('desc', i).dataset.auto) { E('desc', i).value = ['Filamento', E('marca', i).value.trim(), E('fab', i).value.trim()].filter(Boolean).join(' '); E('desc', i).dataset.auto = '1'; } }
+      if (campo === 'desc') delete e.target.dataset.auto;
+      if (campo === 'cor') { const ac = coresDoEstoque().find(c => semAcento(c.nome) === semAcento(e.target.value)); if (ac && ac.hex) E('hex', i).value = ac.hex.toLowerCase(); }
+    });
+    f.addEventListener('input', atualizar); f.addEventListener('change', atualizar);
+    if (semAcento(pre.cat || '') === 'filamento') { f.querySelector('input[name=tipo_0][value=fil]').checked = true; montarSub(0); }
+    atualizar();
+  });
+  if (!d) return;
+  const idx = Object.keys(d).filter(k => /^desc_\d+$/.test(k)).map(k => k.slice(5));
+  const itens = idx.map(i => ({ i, desc: String(d['desc_' + i] || '').trim(), cat: String(d['cat_' + i] || '').trim(), valor: round2(num(d['val_' + i])), tipo: d['tipo_' + i] || 'gasto' }))
+    .filter(x => x.desc || x.valor > 0 || x.tipo !== 'gasto');
+  if (!d.data || !itens.length) return alerta('Faltou informação', 'Coloque a data e pelo menos um item com valor.');
+  if (itens.some(x => !x.desc || !(x.valor > 0))) return alerta('Faltou informação', 'Cada item precisa de uma descrição e de um valor.');
+  // o que vai para o estoque
+  const erros = [];
+  for (const x of itens) {
+    const g = k => String(d[k + '_' + x.i] || '').trim();
+    if (x.tipo === 'fil') {
+      const fab = g('fab'), marca = g('marca'), conh = filConhecido(marca, fab), q = Math.max(1, Math.min(50, Math.round(num(g('qtdr')) || 1))), tam = num(g('tam')) > 0 ? num(g('tam')) : 1000;
+      const cor = conh ? conh.cor : g('cor');
+      if (!fab) erros.push(x.desc + ': falta a cor do fabricante.'); else if (!cor) erros.push(x.desc + ': falta escolher a cor nos produtos (filamento novo).');
+      const igual = coresDoEstoque().find(c => semAcento(c.nome) === semAcento(cor));
+      x.fil = { q, dados: { cor: conh ? conh.cor : igual ? igual.nome : cor, hex: conh && conh.hex ? conh.hex : g('hex') || '#cccccc', material: conh ? conh.material : g('mat') || 'PLA', marca: marca || (conh ? conh.marca : ''), fab,
+        peso: tam, tam, preco: round2(x.valor / q), precoKg: x.valor / q / tam * 1000, aviso: conh ? conh.aviso ?? null : null } };
+      if (!x.cat) x.cat = 'Filamento';
+    } else if (x.tipo === 'est') {
+      const c = cat(g('pcat')), lid = g('plin'), cid = g('pcol'), q = num(g('pq'));
+      if (!c || !lid || !cid) { erros.push(x.desc + ': escolha a categoria, o item e a cor do estoque.'); continue; }
+      if (lid === '__novo' && !g('pnovo')) erros.push(x.desc + ': escreva o nome do item novo.');
+      if (cid === '__nova' && !g('pcor')) erros.push(x.desc + ': escreva o nome da cor nova.');
+      if (!(q > 0)) erros.push(x.desc + ': coloque a quantidade.');
+      x.est = { c, lid, cid, q, novoLin: g('pnovo'), novaCor: g('pcor') };
+      if (!x.cat) { const t = semAcento(c.nome + ' ' + x.desc); x.cat = /cordinh|argola|mosquet/.test(t) ? 'Cordinhas e argolas' : /switch/.test(t) ? 'Switches e peças' : /embala|saquinho|caixa|bolha|palha|sacola/.test(t) ? 'Embalagens' : 'Pingentes e acessórios'; }
+    }
+  }
+  if (erros.length) return alerta('Falta pouco', erros.map(esc).join('<br>'));
+  const forma = d.forma || 'Pix', parc = !!FORMAS_PARC[forma], cartao = parc ? (d.cartao || '').trim() : '';
+  const t = dataDe(d.data), avisos = [];
+  const aplicarEstoque = () => {
+    const chaveFil = x => semAcento(x.cor) + '|' + semAcento((x.fab || '').trim() || x.cor), sal = saldosRolos();
+    for (const x of itens) {
+      if (x.fil) {
+        for (const r of S.rolos.filter(r => !r.arquivado && chaveFil(r) === chaveFil(x.fil.dados) && (sal[r.id] || 0) <= 0)) r.arquivado = true;   // rolo vazio do mesmo filamento: arquiva
+        const ns = [];
+        for (let k = 0; k < x.fil.q; k++) { const id = 'r' + uid(), n = S.rolos.reduce((a, b) => Math.max(a, b.num), 0) + 1; ns.push(n);
+          S.rolos.push(Object.assign({ id, num: n, criado: t, arquivado: false }, x.fil.dados));
+          S.filmovs.push({ id: uid(), t, rolo: id, g: x.fil.dados.peso, tipo: 'novo', obs: 'Rolo novo · compra' }); }
+        avisos.push('🧵 rolo' + (ns.length > 1 ? 's' : '') + ' ' + ns.map(n => 'nº ' + n).join(', '));
+      }
+      if (x.est) {
+        const { c } = x.est; let lid = x.est.lid, cid = x.est.cid;
+        if (lid === '__novo') { const ex = c.linhas.find(l => semAcento(l.nome) === semAcento(x.est.novoLin)); if (ex) lid = ex.id; else { const l = { id: 'l' + uid(), nome: x.est.novoLin }; c.linhas.push(l); lid = l.id; } }
+        if (cid === '__nova') { const nome = x.est.novaCor, ex = c.colunas.find(co => semAcento(co.nome) === semAcento(nome));
+          if (ex) cid = ex.id; else { const co = { id: 'c' + uid(), nome, base: nome, letra: '', hex1: hexDaCorFil(nome), hex2: '' }; c.colunas.push(co); cid = co.id; } }
+        const k = chave(c.id, lid, cid);
+        if (!ativo(c, lid, cid)) S.itens[k] = Object.assign(S.itens[k] || {}, { ativo: true });
+        S.movs.push({ id: uid(), t, k, d: x.est.q, tipo: 'entrada', obs: 'Compra: ' + x.desc });
+        S.custos[k] = { v: round2(x.valor / x.est.q), t, compra: true };
+        avisos.push('📦 +' + fmtN(x.est.q, 2) + ' ' + (c.linhas.find(l => l.id === lid) || {}).nome);
+      }
+    }
+  };
+  // junta os itens da mesma categoria numa linha só (ex.: Filamento preto + Filamento branco)
+  const grupos = [];
+  for (const x of itens) { const cat = x.cat || 'Outros', g = grupoDaCat(cat) || d.grupo, a = grupos.find(y => semAcento(y.cat) === semAcento(cat) && y.grupo === g);
+    if (a) { a.descs.push(x.desc); a.valor = round2(a.valor + x.valor); } else grupos.push({ cat, grupo: g, descs: [x.desc], valor: x.valor }); }
+  const total = round2(itens.reduce((s, x) => s + x.valor, 0)), compra = itens.length > 1 ? 'c' + uid() : null;
+  const extra = () => avisos.length ? ' · ' + avisos.join(' · ') : '';
+  if (!parc) {
+    const aberta = !!d.aberta;
+    acao(itens.length > 1 ? 'compra de ' + itens.length + ' itens' : 'novo gasto', () => {
+      for (const g of grupos) S.finLanc.push({ id: 'l' + uid(), tipo: 'sai', data: d.data, desc: g.descs.join(' + '), valor: g.valor, cat: g.cat, grupo: g.grupo, forma, compra, parc: null,
+        pago: !aberta, pagoEm: aberta ? null : d.data });
+      aplicarEstoque();
+    });
+    return toast((aberta ? 'Conta a pagar registrada' : 'Gasto registrado') + (itens.length > 1 ? ': ' + itens.length + ' itens · ' + fmtR(total) : '') + extra(), true);
+  }
+  const n = Math.max(1, Math.min(120, Math.round(num(d.parcelas) || 1))), iv = Math.max(1, Math.round(num(d.intervalo) || 30));
+  const datas = datasParcelas(d.data1 || d.data, n, iv);
+  acao((n > 1 ? 'compra parcelada' : 'compra') + ' no ' + forma, () => {
+    for (const g of grupos) { const vs = dividirParcelas(g.valor, n), cid = compra || (n > 1 ? 'c' + uid() : null);
+      for (let i = 0; i < n; i++) S.finLanc.push({ id: 'l' + uid(), tipo: 'sai', data: datas[i], compraEm: d.data, desc: g.descs.join(' + '), valor: vs[i], cat: g.cat, grupo: g.grupo, forma, cartao, compra: cid,
+        parc: n > 1 ? (i + 1) + '/' + n : null, pago: false, pagoEm: null }); }
+    aplicarEstoque();
+  });
+  toast(`${n > 1 ? n + 'x de ' + fmtR(dividirParcelas(total, n)[0]) : fmtR(total)} no ${forma}${cartao ? ' ' + cartao : ''}: está em Contas a pagar` + extra(), true);
+}
 async function finAbrir(tipo, id, comoConta, pre) {
+  if (!id && tipo === 'sai') return finNovoGasto(comoConta, pre);
   const l = id ? S.finLanc.find(x => x.id === id) : null;
   tipo = l ? l.tipo : tipo;
   const ent = tipo === 'ent';
@@ -1710,6 +1969,9 @@ function telaPainel(itens) {
   h += avisoBackup();
   { const nc = comprasAbertas().length; if (nc) h += `<div class="aviso lilas"><span>🛒 <b>${plural(nc, 'item', 'itens')}</b> na lista de compras: ${esc(comprasAbertas().slice(0, 3).map(x => x.desc).join(', '))}${nc > 3 ? '…' : ''}</span>
     <button class="btn mini prim" data-a="vista" data-v="fin:compras">Ver lista</button></div>`; }
+  { const ab = ordensAbertas(); if (ab.length) { const F = filamentoProducao().filter(x => x.falta), na = ab.filter(o => etapaOrdem(o) === 'acabamento').length;
+    h += `<div class="aviso ${F.length ? 'vermelho' : 'lilas'}"><span>🏭 <b>${plural(ab.length, 'peça', 'peças')} em produção</b>${na ? ` (${na} no acabamento)` : ''}${F.length ? ' · ⚠️ filamento não dá para terminar: ' + F.map(x => `<b>${esc(x.nome)}</b> precisa ${fmtN(x.g, 0)} g, tem ${fmtN(x.tem, 0)} g`).join(' · ') : ''}</span>
+      <button class="btn mini prim" data-a="vista" data-v="producao">Ver produção</button></div>`; } }
   { const cp = cotParadas(), ea = entregasAlerta(), atr = ea.filter(l => diasAte(l.entrega) < 0).length;
     if (cp.length || ea.length) h += `<div class="aviso ${atr ? 'vermelho' : 'amarelo'}"><span>👥 ${[atr ? `<b>${plural(atr, 'entrega atrasada', 'entregas atrasadas')}</b>` : '', ea.length > atr ? `<b>${plural(ea.length - atr, 'entrega', 'entregas')}</b> para hoje ou amanhã` : '', cp.length ? `<b>${plural(cp.length, 'cotação', 'cotações')}</b> sem resposta há ${diasCot()} dias ou mais` : ''].filter(Boolean).join(' · ')}</span>
       <button class="btn mini prim" data-a="vista" data-v="pedidos">Ver pedidos</button></div>`; }
@@ -2258,6 +2520,283 @@ document.addEventListener('click', async e => {
   }
 });
 
+/* ---------- PRODUÇÃO (peças de várias partes, impressas aos poucos) ----------
+   S.producao = [{ id, k, q, nome, cli, obs, criado, partes:[{ id, nome, cor, g, min, feito:{ t, rolo, g, min, fm } | null }], acab, fim, imp }]
+   Cada parte ticada já tira o filamento do rolo (filmov tipo 'impressao', prod: id da ordem).
+   Ao finalizar, a peça entra no estoque e vira uma impressão numerada (com o custo de todas as partes). */
+const ETAPAS_PROD = [['fila', '🕒 Na fila', 'Nenhuma parte impressa ainda'], ['imprimindo', '🖨️ Imprimindo', 'Já tem parte pronta, faltam outras'], ['acabamento', '✂️ Acabamento / montagem', 'Tudo impresso: falta montar, colar ou pintar']];
+const ordensAbertas = () => (S.producao || []).filter(o => !o.fim);
+const etapaOrdem = o => o.fim ? 'pronta' : o.partes.length && o.partes.every(p => p.feito) ? 'acabamento' : o.partes.some(p => p.feito) ? 'imprimindo' : 'fila';
+const nomeParte = p => p.nome || p.cor || 'Parte';
+function partesDoItem(c, l, co, q) {
+  const vz = v => (num(v) > 0 ? round2(num(v) * q) : null);
+  if (temPartes(l)) return l.partes.map(p => ({ id: 'pp' + uid(), nome: p.nome || '', cor: corDaParte(p, co), g: vz(p.g), min: vz(p.min), feito: null }));
+  const lista = co.letra ? [co.base || co.nome, co.letra] : [co.nome === 'Única' ? '' : (co.base || co.nome)];
+  return lista.map((cor, i) => ({ id: 'pp' + uid(), nome: '', cor, g: i ? null : vz(pesoPadrao(c, l)), min: i ? null : vz(tempoPadrao(c, l)), feito: null }));
+}
+/* filamento que ainda falta imprimir nas ordens abertas, por cor × o que tem nos rolos daquela cor */
+function filamentoProducao() {
+  const need = new Map(), sal = saldosRolos();
+  for (const o of ordensAbertas()) for (const p of o.partes) if (!p.feito && num(p.g) > 0 && p.cor) {
+    const k = semAcento(p.cor), a = need.get(k) || { k, nome: p.cor, g: 0, ordens: new Set() };
+    a.g += num(p.g); a.ordens.add(o.nome); need.set(k, a);
+  }
+  return [...need.values()].map(x => {
+    const rs = S.rolos.filter(r => !r.arquivado && (semAcento(r.cor) === x.k || semAcento(r.fab) === x.k));
+    const tem = rs.reduce((s, r) => s + Math.max(0, sal[r.id] || 0), 0);
+    return Object.assign(x, { tem, rolos: rs, falta: tem < x.g });
+  }).sort((a, b) => b.falta - a.falta || a.nome.localeCompare(b.nome, 'pt-BR'));
+}
+const corBolinha = nome => `<span class="bolinha bp" style="background:${esc(hexDaCorFil(nome) || '#ddd')}"></span>`;
+
+function colImprimir(itens) {
+  const tipo = ['agora', 'depois', 'nao'].includes(UI.impPlano) ? UI.impPlano : 'agora';
+  const daCat = l => UI.impCat === 'todas' ? l : l.filter(i => i.c.id === UI.impCat);
+  const lista = daCat(paraImprimir(itens, tipo)), nDe = t => daCat(paraImprimir(itens, t)).length;
+  const emProd = new Set(ordensAbertas().map(o => o.k));
+  let h = `<select data-impcat class="kb-filtro">${[['todas', 'Todas as categorias']].concat(S.categorias.map(c => [c.id, c.nome])).map(([v, n]) => `<option value="${v}" ${UI.impCat === v ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
+    <div class="chips compactos" style="margin:6px 0">${[['agora', '🖨️ Imprimir'], ['depois', '⏳ Depois'], ['nao', '🚫 Não vou']].map(([id, n]) => `<button class="chip ${tipo === id ? 'ativo' : ''}" data-a="filtro" data-f="impPlano" data-val="${id}">${n}<span class="badge">${nDe(id)}</span></button>`).join('')}</div>`;
+  if (tipo === 'agora' && lista.length) h += `<div class="linha-btns" style="margin-bottom:6px"><button class="btn mini prim" data-a="montarMesa">Montar mesa com a lista</button><button class="btn mini borda" data-a="copiarLista">Copiar lista</button></div>`;
+  h += `<div class="kb-rola" data-rolv="imp">`;
+  if (!lista.length) h += `<p class="peq muted kb-vazio">${tipo === 'agora' ? 'Tudo certo! Nada abaixo do mínimo. 🎉' : 'Nenhum item aqui.'}</p>`;
+  h += lista.map(i => { const sug = Math.max(1, i.min - i.q);
+    return `<div class="ord-card imp-card">${celulaItemImp(i)}
+      <div class="peq" style="margin-top:4px"><span class="tag ${i.st}">${i.q <= 0 ? 'acabou' : 'tem ' + i.q}</span> <span class="muted">mín. ${i.min}${tipo === 'agora' ? ` · imprimir <b>${sug}</b>` : ''}</span>${emProd.has(i.k) ? ' <span class="peq" style="color:var(--roxo)">· 🏭 já em produção</span>' : ''}</div>
+      ${tipo === 'agora' ? `<div class="linha-btns" style="margin-top:6px"><button class="btn mini prim" data-pr="produzir" data-k="${esc(i.k)}" data-n="${sug}" title="Abre uma ordem de produção (para peças de várias partes)">🏭 Produzir</button>
+        <button class="btn mini ok" data-a="imprimi" data-k="${esc(i.k)}" data-n="${sug}" title="Imprimiu de uma vez: soma no estoque">✓ Imprimi</button></div>` : ''}</div>`; }).join('');
+  return h + `</div>`;
+}
+function telaProducao(itens) {
+  const ab = ordensAbertas();
+  let h = `<div class="aviso lilas"><div><b>Produção:</b> para peças que você imprime <b>aos poucos</b> (várias partes ou cores). Abra uma ordem, marque cada parte quando imprimir
+    (o filamento já sai do rolo na hora) e, quando terminar a montagem, toque em <b>📦 Finalizar</b>: a peça entra no estoque.</div></div>`;
+  h += `<div class="linha-btns" style="margin-bottom:10px"><button class="btn prim" data-pr="nova">+ Nova ordem de produção</button>
+    ${ab.some(o => o.partes.some(p => !p.feito)) ? `<button class="btn ok" data-pr="mesa">✅ Imprimi uma mesa (várias partes)</button>` : ''}</div>`;
+  const F = filamentoProducao();
+  if (F.length) h += `<details class="cartao" ${F.some(x => x.falta) ? 'open' : ''}><summary><b>🧵 Filamento para terminar o que está em produção</b> ${F.some(x => x.falta) ? `<span class="peq" style="color:var(--zero)">⚠️ ${F.filter(x => x.falta).map(x => esc(x.nome)).join(', ')} não dá</span>` : '<span class="peq" style="color:var(--ok)">✓ dá para tudo</span>'}</summary>
+    <table class="lista"><thead><tr><th>Cor</th><th style="text-align:right">Ainda precisa</th><th style="text-align:right">Tem nos rolos</th><th></th></tr></thead><tbody>
+    ${F.map(x => `<tr><td>${corBolinha(x.nome)} ${esc(x.nome)}</td><td style="text-align:right"><b>${fmtN(x.g, 0)} g</b></td>
+      <td style="text-align:right">${fmtN(x.tem, 0)} g${x.rolos.length ? `<div class="peq muted">${x.rolos.map(r => 'nº ' + r.num).join(', ')}</div>` : ''}</td>
+      <td class="peq" style="color:${x.falta ? 'var(--zero)' : 'var(--ok)'};white-space:nowrap">${x.falta ? (x.rolos.length ? `⚠️ faltam ${fmtN(x.g - x.tem, 0)} g` : '⚠️ sem rolo dessa cor') : '✓ dá'}</td></tr>`).join('')}
+    </tbody></table><p class="peq muted">Conta pelas gramas do cadastro, sem a purga. Por isso, deixe uma folguinha.</p></details>`;
+  const nImp = paraImprimir(itens || todosItens()).length;
+  h += `<div class="kanban"><div class="kb-col kb-imp"><h2 class="prod-etapa">📋 O que imprimir <span class="badge" style="background:var(--zero)">${nImp}</span></h2><div class="peq muted" style="margin:-2px 0 6px">Abaixo do mínimo, do mais urgente</div>${colImprimir(itens || todosItens())}</div>` + ETAPAS_PROD.map(([et, nome, dica]) => {
+    const os = ab.filter(o => etapaOrdem(o) === et);
+    return `<div class="kb-col kb-${et}"><h2 class="prod-etapa">${nome} <span class="badge">${os.length}</span></h2><div class="peq muted" style="margin:-2px 0 6px">${dica}</div>
+      <div class="kb-rola" data-rolv="${et}">${os.length ? os.map(cardOrdem).join('') : '<p class="peq muted kb-vazio">Nada aqui agora.</p>'}</div></div>`;
+  }).join('') + `</div>`;
+  const prontas = (S.producao || []).filter(o => o.fim).sort((a, b) => b.fim.localeCompare(a.fim));
+  if (prontas.length) h += `<details class="cartao"><summary><b>📦 Prontas</b> <span class="peq muted">(já entraram no estoque)</span></summary>
+    <table class="lista"><tbody>${prontas.slice(0, 20).map(o => { const i = S.impressoes.find(x => x.id === o.imp);
+      return `<tr><td>${esc(o.nome)}${o.q > 1 ? ' ×' + o.q : ''}${o.cli ? `<div class="peq muted">para ${esc(o.cli)}</div>` : ''}</td><td class="peq muted">${fmtDia(diaLocal(o.fim))}</td>
+      <td class="peq">${i ? 'Impressão nº ' + i.num + (i.total != null ? ' · ' + fmtR(i.total) : '') : ''}</td></tr>`; }).join('')}</tbody></table></details>`;
+  return h;
+}
+function cardOrdem(o) {
+  const et = etapaOrdem(o), feitas = o.partes.filter(p => p.feito).length, tot = o.partes.length, a = acharPorChave(o.k);
+  const pend = o.partes.filter(p => !p.feito);
+  return `<div class="ord-card ord-${et}">
+    <div class="ord-topo"><div><b>${esc(o.nome)}</b>${o.q > 1 ? ` <b>×${o.q}</b>` : ''}${o.cli ? ` <span class="peq muted">· para ${esc(o.cli)}</span>` : ''}
+      <div class="peq muted">Começou ${fmtDia(diaLocal(o.criado))}${o.obs ? ' · ' + esc(o.obs) : ''}${a ? '' : ' · <span style="color:var(--zero)">item não está mais no cadastro</span>'}</div></div>
+      <div class="peq" style="text-align:right;white-space:nowrap"><b>${feitas} de ${tot}</b> partes<div class="ord-barra"><i style="width:${tot ? Math.round(feitas / tot * 100) : 0}%"></i></div></div></div>
+    <div class="ord-partes">${o.partes.map(p => `<div class="ord-parte ${p.feito ? 'feita' : ''}">
+      <span class="ord-tick">${p.feito ? '✅' : '⬜'}</span>
+      <span style="flex:1;min-width:150px">${p.cor ? corBolinha(p.cor) : ''} <b>${esc(nomeParte(p))}</b>${p.nome && p.cor ? ` <span class="peq muted">${esc(p.cor)}</span>` : ''}
+        <span class="peq muted">· ${p.feito ? `${fmtN(p.feito.g, 0)} g${p.feito.min ? ' · ' + fmtHoras(p.feito.min / 60) : ''} · impresso ${fmtDia(diaLocal(p.feito.t))}${p.feito.rolo ? ' · rolo nº ' + ((S.rolos.find(r => r.id === p.feito.rolo) || {}).num || '?') : ' · sem rolo'}`
+          : `${num(p.g) > 0 ? fmtN(p.g, 0) + ' g' : '? g'}${num(p.min) > 0 ? ' · ' + fmtHoras(p.min / 60) : ''}`}</span></span>
+      ${p.feito ? `<button class="btn mini borda" data-pr="desmarcar" data-o="${o.id}" data-p="${p.id}" title="Desmarcar (o filamento volta para o rolo)">↩</button>`
+        : `<button class="btn mini ok" data-pr="marcar" data-o="${o.id}" data-p="${p.id}">✅ Imprimi</button><button class="btn mini borda" data-pr="parteEd" data-o="${o.id}" data-p="${p.id}" title="Mudar nome, cor, gramas">✎</button>`}</div>`).join('')}</div>
+    <div class="linha-btns" style="margin-top:8px">
+      ${et === 'acabamento' ? `<button class="btn ok" data-pr="finalizar" data-o="${o.id}">📦 Finalizar: entrar no estoque</button>` : ''}
+      ${pend.length > 1 ? `<button class="btn mini borda" data-pr="marcarVarias" data-o="${o.id}">✅ Imprimi várias partes</button>` : ''}
+      ${pend.length ? `<button class="btn mini borda" data-pr="falhou" data-o="${o.id}">❌ Uma impressão falhou</button>` : ''}
+      <button class="btn mini borda" data-pr="parteAdd" data-o="${o.id}">+ Parte</button>
+      <button class="btn mini borda" data-pr="ordemEd" data-o="${o.id}">✎ Ordem</button>
+      <button class="btn mini perigo" data-pr="excluir" data-o="${o.id}">Excluir</button></div></div>`;
+}
+const opcoesCatsProd = sel => S.categorias.filter(c => origemCat(c) !== 'compro' || c.id === sel).map(c => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${esc(c.nome)}</option>`).join('');
+function opcoesLinProd(cid, sel) { const c = cat(cid); return `<option value="">— escolha —</option>` + (c ? c.linhas.map(l => `<option value="${l.id}" ${l.id === sel ? 'selected' : ''}>${esc(l.nome)}${temPartes(l) && l.partes.length > 1 ? ' (' + l.partes.length + ' partes)' : ''}</option>`).join('') : ''); }
+function opcoesColProd(cid, lid, sel) { const c = cat(cid), l = c && c.linhas.find(x => x.id === lid); if (!l) return '<option value="">— escolha a peça —</option>';
+  return c.colunas.filter(co => ativo(c, l.id, co.id)).map(co => `<option value="${co.id}" ${co.id === sel ? 'selected' : ''}>${esc(co.nome === 'Única' ? (coresFixas(l) || 'Única') : co.nome)}</option>`).join(''); }
+function previaPartes(f) {
+  const c = cat(f.elements.cat.value), l = c && c.linhas.find(x => x.id === f.elements.lin.value), co = l && c.colunas.find(x => x.id === f.elements.col.value);
+  const q = Math.max(1, Math.round(num(f.elements.q.value)) || 1), el = f.querySelector('#prevPartes'); if (!el) return;
+  if (!co) { el.innerHTML = ''; return; }
+  const ps = partesDoItem(c, l, co, q);
+  el.innerHTML = `<p class="peq" style="margin:8px 0 4px"><b>Partes que vão aparecer</b> <span class="muted">(do cadastro; dá para mudar depois)</span></p>` +
+    ps.map(p => `<div class="peq">${p.cor ? corBolinha(p.cor) : '⬜'} ${esc(nomeParte(p))}${p.nome && p.cor ? ' <span class="muted">(' + esc(p.cor) + ')</span>' : ''} · ${num(p.g) > 0 ? fmtN(p.g, 0) + ' g' : '? g'}${num(p.min) > 0 ? ' · ' + fmtHoras(p.min / 60) : ''}</div>`).join('') +
+    (!temPartes(l) ? `<p class="peq muted">Esta peça não está separada por partes no cadastro. Dá para separar em <b>Estoque › Cadastros</b> (🎨) ou usar <b>+ Parte</b> na ordem.</p>` : '');
+}
+async function novaOrdem(pre) {
+  const pa = pre && pre.k ? acharPorChave(pre.k) : null;
+  const c0 = pa ? pa.c.id : UI.prodCat && cat(UI.prodCat) ? UI.prodCat : (S.categorias.find(c => origemCat(c) !== 'compro') || S.categorias[0]).id;
+  const v = await formulario('Nova ordem de produção', `
+    <label class="campo">Categoria<select name="cat">${opcoesCatsProd(c0)}</select></label>
+    <label class="campo">Peça<select name="lin" required>${opcoesLinProd(c0, '')}</select></label>
+    <div class="linha-btns"><label class="campo" style="flex:1">Cor<select name="col">${opcoesColProd(c0, '')}</select></label>
+      <label class="campo" style="width:90px">Quantidade<input name="q" type="text" inputmode="numeric" value="1"></label></div>
+    <label class="campo">Para quem? <span class="muted peq">(opcional)</span><input name="cli" list="dlClientes" placeholder="deixe vazio se for para o estoque">${dlClientes()}</label>
+    <label class="campo">Observação <span class="muted peq">(opcional)</span><input name="obs" type="text"></label>
+    <div id="prevPartes"></div>`, 'Abrir ordem', f => {
+      f.addEventListener('change', e => {
+        const n = e.target.name;
+        if (n === 'cat') { f.elements.lin.innerHTML = opcoesLinProd(f.elements.cat.value, ''); f.elements.col.innerHTML = opcoesColProd(f.elements.cat.value, ''); }
+        if (n === 'lin') f.elements.col.innerHTML = opcoesColProd(f.elements.cat.value, f.elements.lin.value);
+        previaPartes(f);
+      });
+      f.elements.q.addEventListener('input', () => previaPartes(f));
+      if (pa) { f.elements.lin.value = pa.l.id; f.elements.col.innerHTML = opcoesColProd(pa.c.id, pa.l.id); f.elements.col.value = pa.co.id; f.elements.q.value = String(pre.q || 1); previaPartes(f); }
+    });
+  if (!v) return;
+  const c = cat(v.cat), l = c && c.linhas.find(x => x.id === v.lin), co = l && c.colunas.find(x => x.id === v.col);
+  if (!co) return toast('Escolha a peça e a cor');
+  const q = Math.max(1, Math.round(num(v.q)) || 1);
+  UI.prodCat = c.id;
+  acao('ordem de produção: ' + l.nome, () => {
+    S.producao.push({ id: 'o' + uid(), k: chave(c.id, l.id, co.id), q, nome: nomeItem(c, l, co), cli: (v.cli || '').trim(), obs: (v.obs || '').trim(), criado: new Date().toISOString(), partes: partesDoItem(c, l, co, q), fim: null, imp: null });
+  });
+  toast('Ordem aberta. Marque cada parte quando imprimir.', true);
+}
+/* marcar partes impressas: de uma ordem (ou de todas, para uma mesa com partes de várias peças) */
+async function marcarPartes(oid, pid) {
+  const ords = oid ? ordensAbertas().filter(o => o.id === oid) : ordensAbertas();
+  const linhas = []; for (const o of ords) for (const p of o.partes) if (!p.feito) linhas.push({ o, p });
+  if (!linhas.length) return;
+  const uma = !!pid;
+  const L = uma ? linhas.filter(x => x.p.id === pid) : linhas;
+  const corpo = (uma ? '' : `<p class="peq muted">Marque as partes que saíram nesta mesa. Se a purga apareceu no fatiador, some ela nas gramas de uma das partes.</p>`) +
+    L.map(({ o, p }) => `<div class="ord-dlg">${uma ? `<input type="hidden" name="s_${p.id}" value="1">` : `<label class="ord-sel"><input type="checkbox" name="s_${p.id}" value="1"></label>`}
+      <div style="flex:1"><b>${p.cor ? corBolinha(p.cor) : ''} ${esc(nomeParte(p))}</b>${!oid ? ` <span class="peq muted">· ${esc(o.nome)}</span>` : ''}
+        <div class="linha-btns" style="margin-top:4px;align-items:end">
+          <label class="mini-campo" style="flex:1;min-width:170px">Rolo<select name="r_${p.id}">${opcoesRolos(roloDaCor(p.cor) || '')}</select></label>
+          <label class="mini-campo">Gramas<input name="g_${p.id}" type="text" inputmode="decimal" value="${fmtIn(p.g)}" style="width:75px"></label>
+          <label class="mini-campo">Minutos<input name="m_${p.id}" type="text" inputmode="decimal" value="${fmtIn(p.min)}" style="width:75px"></label></div></div></div>`).join('') +
+    `<label class="mini-campo" style="margin-top:8px">Data<input type="date" name="dia" value="${hojeISO()}" max="${hojeISO()}" style="width:auto"></label>
+    <p class="peq muted">O filamento sai do rolo agora. Sem rolo escolhido, não desconta nada (use se o filamento já foi descontado antes).</p>`;
+  const v = await formulario(uma ? 'Imprimi: ' + esc(nomeParte(L[0].p)) : 'Quais partes saíram na impressão?', corpo, '✅ Marcar como impresso', f => {
+    f.addEventListener('input', e => { const m = /^[rgm]_(.+)$/.exec(e.target.name || ''); if (m && f.elements['s_' + m[1]] && f.elements['s_' + m[1]].type === 'checkbox') f.elements['s_' + m[1]].checked = true; });
+  });
+  if (!v) return;
+  const sel = L.filter(({ p }) => v['s_' + p.id]);
+  if (!sel.length) return toast('Nenhuma parte marcada');
+  const t = dataDe(v.dia);
+  acao(sel.length === 1 ? 'imprimi ' + nomeParte(sel[0].p) : 'imprimi ' + sel.length + ' partes', () => {
+    for (const { o, p } of sel) {
+      const rolo = v['r_' + p.id] || '', g = round2(num(v['g_' + p.id])), min = round2(num(v['m_' + p.id])), fm = rolo && g > 0 ? uid() : null;
+      if (fm) S.filmovs.push({ id: fm, t, rolo, g: -g, tipo: 'impressao', obs: 'Produção: ' + o.nome + ' · ' + nomeParte(p), prod: o.id });
+      p.feito = { t, rolo, g, min: min || null, fm };
+    }
+  });
+  const gt = sel.reduce((s, { p }) => s + (p.feito.fm ? p.feito.g : 0), 0);
+  const prontas = [...new Set(sel.map(x => x.o))].filter(o => etapaOrdem(o) === 'acabamento');
+  toast(`${plural(sel.length, 'parte marcada', 'partes marcadas')}${gt ? ' · −' + fmtN(gt, 0) + ' g de filamento' : ''}${prontas.length ? '. ' + prontas.map(o => o.nome).join(', ') + ' foi para o acabamento!' : ''}`, true);
+}
+async function desmarcarParte(o, p) {
+  if (!await confirmar('Desmarcar ' + esc(nomeParte(p)) + '?', `<p>A parte volta a ficar por imprimir${p.feito.fm ? ` e <b>${fmtN(p.feito.g, 0)} g</b> voltam para o rolo` : ''}.</p>`, 'Desmarcar')) return;
+  acao('desmarcar ' + nomeParte(p), () => { if (p.feito.fm) S.filmovs = S.filmovs.filter(f => f.id !== p.feito.fm); p.feito = null; });
+}
+async function falhouParte(o) {
+  const pend = o.partes.filter(p => !p.feito);
+  const v = await formulario('❌ Uma impressão falhou', `<p class="peq muted">O filamento perdido sai do rolo e aparece em <b>Perdas</b>. A parte continua na lista para imprimir de novo.</p>
+    <label class="campo">Qual parte?<select name="p">${pend.map(p => `<option value="${p.id}">${esc(nomeParte(p))}${p.nome && p.cor ? ' · ' + esc(p.cor) : ''}</option>`).join('')}</select></label>
+    <label class="campo">Motivo<select name="motivo">${MOTIVOS_PERDA.map(m => `<option>${m}</option>`).join('')}</select></label>
+    <label class="campo">Rolo<select name="rolo">${opcoesRolos(roloDaCor(pend[0].cor) || '')}</select></label>
+    <div class="linha-btns"><label class="campo">Gramas perdidos<input name="g" type="text" inputmode="decimal" required style="width:100px"></label>
+      <label class="campo">Tempo perdido (min)<input name="min" type="text" inputmode="decimal" style="width:100px"></label></div>`, 'Registrar perda', f => {
+      f.elements.p.addEventListener('change', () => { const p = pend.find(x => x.id === f.elements.p.value); const r = p && roloDaCor(p.cor); if (r) f.elements.rolo.value = r; });
+    });
+  if (!v) return;
+  const p = pend.find(x => x.id === v.p), g = round2(num(v.g)); if (!p || !(g > 0)) return toast('Coloque quantos gramas foram perdidos');
+  const x = contaPerda({ rolos: [{ rolo: v.rolo, g }], h: '', min: v.min }), t = new Date().toISOString(), id = 'p' + uid(), peca = o.nome + ' · ' + nomeParte(p);
+  acao('perda de ' + fmtN(g, 0) + ' g', () => {
+    S.perdas.push({ id, t, motivo: v.motivo, peca, obs: '', gTotal: x.g, h: x.h, custo: x.custo, rolos: x.rolos.map(r => ({ rolo: r.rolo, g: r.g })), prod: o.id });
+    if (v.rolo) S.filmovs.push({ id: uid(), t, rolo: v.rolo, g: -g, tipo: 'perda', obs: 'Perda: ' + v.motivo + ' · ' + peca, perda: id });
+  });
+  toast(`Perda registrada: ${fmtN(g, 0)} g · ${fmtR(x.custo)}`, true);
+}
+async function parteEditar(o, p) {
+  const nova = !p, q = p || { nome: '', cor: '', g: null, min: null };
+  const v = await formulario(nova ? 'Nova parte' : 'Editar parte', `
+    <label class="campo">Nome da parte <span class="muted peq">(ex.: Base, Cestinhas)</span><input name="nome" type="text" value="${esc(q.nome || '')}"></label>
+    <label class="campo">Cor<select name="cor"><option value="">— escolha a cor —</option>${opcoesCores(q.cor, coresDoEstoque())}</select></label>
+    <div class="linha-btns"><label class="campo">Gramas<input name="g" type="text" inputmode="decimal" value="${fmtIn(q.g)}" style="width:100px"></label>
+      <label class="campo">Minutos<input name="min" type="text" inputmode="decimal" value="${fmtIn(q.min)}" style="width:100px"></label></div>
+    ${nova ? '' : `<label class="peq" style="display:flex;gap:6px;align-items:center;margin-top:8px"><input type="checkbox" name="tirar" value="1"> Tirar esta parte da ordem</label>`}`, nova ? 'Adicionar' : 'Salvar');
+  if (!v) return;
+  if (v.tirar) { if (!await confirmar('Tirar ' + esc(nomeParte(p)) + ' da ordem?', '<p>Ela ainda não foi impressa, então nenhum filamento muda.</p>', 'Tirar', true)) return;
+    return acao('tirar parte ' + nomeParte(p), () => { o.partes = o.partes.filter(x => x !== p); }); }
+  const dados = { nome: v.nome.trim(), cor: v.cor, g: num(v.g) > 0 ? round2(num(v.g)) : null, min: num(v.min) > 0 ? round2(num(v.min)) : null };
+  acao((nova ? 'nova parte em ' : 'editar parte de ') + o.nome, () => { if (nova) o.partes.push(Object.assign({ id: 'pp' + uid(), feito: null }, dados)); else Object.assign(p, dados); });
+}
+async function ordemEditar(o) {
+  const v = await formulario('Editar ordem', `<p><b>${esc(o.nome)}</b>${o.q > 1 ? ' ×' + o.q : ''}</p>
+    <label class="campo">Para quem? <span class="muted peq">(opcional)</span><input name="cli" list="dlClientes" value="${esc(o.cli || '')}">${dlClientes()}</label>
+    <label class="campo">Observação<input name="obs" type="text" value="${esc(o.obs || '')}"></label>`);
+  if (!v) return;
+  acao('editar ordem ' + o.nome, () => { o.cli = v.cli.trim(); o.obs = v.obs.trim(); });
+}
+async function ordemExcluir(o) {
+  const fs = o.partes.filter(p => p.feito && p.feito.fm), g = fs.reduce((s, p) => s + p.feito.g, 0);
+  const v = await formulario('Excluir a ordem?', `<p><b>${esc(o.nome)}</b>${o.q > 1 ? ' ×' + o.q : ''}: nada entra no estoque.</p>` +
+    (fs.length ? `<p>Já foram impressas partes com <b>${fmtN(g, 0)} g</b> de filamento. O que fazer com elas?</p>
+      <label class="peq" style="display:flex;gap:6px;margin:4px 0"><input type="radio" name="fil" value="fica" checked> O filamento foi gasto mesmo: <b>continua descontado</b></label>
+      <label class="peq" style="display:flex;gap:6px;margin:4px 0"><input type="radio" name="fil" value="volta"> Foi engano: <b>devolver ${fmtN(g, 0)} g aos rolos</b></label>` : ''), 'Excluir ordem');
+  if (!v) return;
+  acao('excluir ordem ' + o.nome, () => {
+    if (v.fil === 'volta') { const ids = new Set(fs.map(p => p.feito.fm)); S.filmovs = S.filmovs.filter(f => !ids.has(f.id)); }
+    S.producao = S.producao.filter(x => x !== o);
+  });
+}
+async function finalizarOrdem(o) {
+  const a = acharPorChave(o.k); if (!a) return alerta('Peça não encontrada', 'Esta peça não está mais no cadastro, então não tem onde entrar no estoque.');
+  const gT = o.partes.reduce((s, p) => s + num(p.feito && p.feito.g), 0), minT = o.partes.reduce((s, p) => s + num(p.feito && p.feito.min), 0);
+  const ac = acabPadrao(a.c, a.l);
+  const v = await formulario('📦 Finalizar ' + esc(o.nome), `<p>Entra no estoque: <b>+${o.q} ${esc(o.nome)}</b></p>
+    <p class="peq">Filamento de todas as partes: <b>${fmtN(gT, 0)} g</b> · impressão: <b>${minT ? fmtHoras(minT / 60) : '—'}</b></p>
+    <label class="campo">Acabamento / montagem de 1 peça (minutos)<input name="acab" type="text" inputmode="decimal" value="${fmtIn(ac)}" placeholder="0" style="width:120px"></label>
+    <label class="campo">Data<input type="date" name="dia" value="${hojeISO()}" max="${hojeISO()}" style="width:auto"></label>
+    <p class="peq muted">Vira uma impressão numerada no histórico, com o custo de todas as partes. O filamento não sai de novo (já saiu quando você marcou cada parte).</p>`, '📦 Finalizar');
+  if (!v) return;
+  const rol = new Map(); for (const p of o.partes) if (p.feito && p.feito.g > 0) rol.set(p.feito.rolo || '', (rol.get(p.feito.rolo || '') || 0) + p.feito.g);
+  const m = { linhas: [{ cat: a.c.id, lin: a.l.id, col: a.co.id, q: String(o.q), peso: fmtIn(round2(gT / o.q)), tempo: minT ? fmtIn(round2(minT / o.q)) : '', acab: v.acab }],
+    rolos: [...rol].map(([rolo, g]) => ({ rolo, g: String(g) })), h: '', min: minT ? String(minT) : '' };
+  const r = calcMesa(m); if (r.erros.length) return alerta('Falta pouco', r.erros.map(esc).join('<br>'));
+  const x = r.linhas[0], t = dataDe(v.dia), temCusto = r.h > 0, id = 'i' + uid();
+  let numero;
+  acao('finalizar ' + o.nome, () => {
+    numero = S.impressoes.reduce((s, i) => Math.max(s, i.num || 0), 0) + 1;
+    const obs = 'Impressão nº ' + numero + ' · Produção' + (o.cli ? ' · para ' + o.cli : '');
+    S.movs.push({ id: uid(), t, k: o.k, d: o.q, tipo: 'producao', obs, imp: id });
+    if (S.planoImp && ['urgente', 'depois'].includes(S.planoImp[o.k])) delete S.planoImp[o.k];
+    if (x.temAcab) (a.c.id === 'letras' && a.l.acab == null ? a.c : a.l).acab = x.acab;
+    if (temCusto) S.custos[o.k] = { v: x.custo, t, imp: id };
+    S.impressoes.push({ id, num: numero, t, obs: 'Produção' + (o.cli ? ' · para ' + o.cli : ''), gTotal: r.gTotal, h: r.h, precoKg: r.precoKg, total: temCusto ? r.total : null, prod: o.id,
+      rolos: [...rol].map(([rolo, g]) => ({ rolo, g })),
+      linhas: [{ k: o.k, nome: o.nome, q: o.q, peso: x.peso, tempo: x.tempo || null, acab: x.acab, g: x.g, h: x.h, custo: temCusto ? x.custo : null }] });
+    o.fim = t; o.imp = id; o.acab = x.acab;
+  });
+  toast(`${o.nome} pronta! +${o.q} no estoque (impressão nº ${numero}${temCusto ? ' · custo ' + fmtR(x.custo) + ' cada' : ''})`, true);
+}
+document.addEventListener('change', e => { const t = e.target.closest('[data-impcat]'); if (!t) return; UI.impCat = t.value; gravarUI(); render(); });
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-pr]'); if (!b) return;
+  const o = b.dataset.o && (S.producao || []).find(x => x.id === b.dataset.o), p = o && b.dataset.p && o.partes.find(x => x.id === b.dataset.p);
+  switch (b.dataset.pr) {
+    case 'nova': novaOrdem(); break;
+    case 'produzir': novaOrdem({ k: b.dataset.k, q: b.dataset.n }); break;
+    case 'mesa': marcarPartes(null); break;
+    case 'marcar': if (o) marcarPartes(o.id, b.dataset.p); break;
+    case 'marcarVarias': if (o) marcarPartes(o.id); break;
+    case 'desmarcar': if (p) desmarcarParte(o, p); break;
+    case 'falhou': if (o) falhouParte(o); break;
+    case 'parteEd': if (p) parteEditar(o, p); break;
+    case 'parteAdd': if (o) parteEditar(o, null); break;
+    case 'ordemEd': if (o) ordemEditar(o); break;
+    case 'excluir': if (o) ordemExcluir(o); break;
+    case 'finalizar': if (o) finalizarOrdem(o); break;
+  }
+});
+
 /* ---------- BACKUP E PLANILHA ---------- */
 function avisoBackup() {
   if (NUVEM.ativa) return '';
@@ -2371,12 +2910,12 @@ function htmlPartes(c, l) {
   const ops = sel => `<option value="" ${!sel ? 'selected' : ''}>— escolha a cor —</option>` + (fixa ? '' : `<option value="@1" ${sel === '@1' ? 'selected' : ''}>${n.c1 ? esc(n.c1) + ' (1ª cor)' : '1ª cor da peça'}</option>`) +
     (!fixa && n.tem2 ? `<option value="@2" ${sel === '@2' ? 'selected' : ''}>${n.c2 ? esc(n.c2) + ' (2ª cor)' : '2ª cor da peça'}</option>` : '') +
     (fixa ? '' : `<option disabled>── cor fixa ──</option>`) + opcoesCores(sel && sel[0] !== '@' ? sel : '', coresDoEstoque());
-  return `<div class="lin-partes"><span class="peq"><b>🎨 Cores desta peça</b> <span class="muted">(${fixa ? 'escolha a cor do rolo; se tiver mais de uma, use + Outra cor' : 'gramas e minutos de 1 peça em cada cor'})</span></span>` +
-    l.partes.map((p, i) => `<div class="parte" data-pi="${i}"><select data-cad="parCor">${ops(p.cor)}</select>
+  return `<div class="lin-partes"><span class="peq"><b>🎨 Partes e cores desta peça</b> <span class="muted">(${fixa ? 'escolha a cor do rolo; se tiver mais de uma, use + Outra cor' : 'dê um nome a cada parte (ex.: Base) e coloque gramas e minutos de 1 peça'})</span></span>` +
+    l.partes.map((p, i) => `<div class="parte" data-pi="${i}"><input type="text" data-cad="parNome" value="${esc(p.nome || '')}" placeholder="nome da parte (ex.: Base)" style="width:150px"><select data-cad="parCor">${ops(p.cor)}</select>
       <input type="text" inputmode="decimal" data-cad="parG" value="${fmtIn(p.g)}" placeholder="g" class="num-p"><span class="peq muted">g</span>
       <input type="text" inputmode="decimal" data-cad="parMin" value="${fmtIn(p.min)}" placeholder="min" class="num-p"><span class="peq muted">min</span>
       <button class="btn mini borda" data-a="parRem" data-id="${l.id}" data-pi="${i}" title="Tirar esta cor">✕</button></div>`).join('') +
-    `<div class="parte"><button class="btn mini borda" data-a="parAdd" data-id="${l.id}">+ Outra cor</button>
+    `<div class="parte"><button class="btn mini borda" data-a="parAdd" data-id="${l.id}">+ Outra parte / cor</button>
       <span class="peq muted">Total: <b>${fmtN(l.peso || 0, 2)} g</b> · <b>${fmtN(l.tempo || 0, 0)} min</b></span></div></div>`;
 }
 
@@ -2391,6 +2930,7 @@ function normalizar(st) {
   st.clientes = st.clientes || [];
   st.carreteis = st.carreteis || {};
   st.cotacoes = st.cotacoes || [];
+  st.producao = st.producao || [];
   st.cfgCli = st.cfgCli || { dias: 3 };
   for (const c of st.categorias || []) if (Array.isArray(c.colunas) && !c.colunas.length) c.colunas.push({ id: 'c' + uid(), nome: 'Única', base: '', letra: '', hex1: '#E4D9F2', hex2: '' });   // O que imprimir: k -> 'urgente' | 'depois' | 'nao'
   st.custos = st.custos || {};
@@ -2856,6 +3396,7 @@ async function registrarImpressao(m, rapido) {
 /* Editar impressão: carrega a impressão na mesa; ao registrar, a antiga é trocada pela nova (mesmo número) */
 function editarImpressao(id) {
   const i = S.impressoes.find(x => x.id === id); if (!i) return;
+  if (i.prod) return alerta('Veio da Produção', 'Esta impressão foi feita pela aba <b>🏭 Produção</b>. Para corrigir, toque em <b>Desfazer</b> aqui: a peça volta para a Produção (no acabamento) e lá você ajusta as partes e finaliza de novo.');
   const linhas = i.linhas.map(x => { const a = acharPorChave(x.k); return a ? { cat: a.c.id, lin: a.l.id, col: a.co.id, q: String(x.q), peso: x.peso ? fmtIn(x.peso) : '', tempo: x.tempo ? fmtIn(x.tempo) : '', acab: x.acab ? fmtIn(x.acab) : '' } : null; }).filter(Boolean);
   const hh = Math.floor(i.h || 0), mm = Math.round(((i.h || 0) - hh) * 60);
   UI.mesa = { linhas: linhas.length ? linhas : [novaLinha()], rolos: (i.rolos || []).length ? i.rolos.map(x => ({ rolo: x.rolo, g: fmtIn(x.g) })) : [{ rolo: '', g: '' }],
@@ -2880,12 +3421,13 @@ async function desfazerImpressao(id) {
   const falta = movs.filter(m => (Q[m.k] || 0) - m.d < 0);
   if (falta.length) return alerta('Não dá para desfazer', 'Algumas peças dessa impressão já saíram do estoque (vendidas?): ' + falta.map(m => { const x = acharPorChave(m.k); return x ? esc(nomeItem(x.c, x.l, x.co)) : '?'; }).join(', ') + '. Se precisar corrigir, use a aba <b>Movimentos</b>.');
   const g = -S.filmovs.filter(f => f.imp === id).reduce((s, f) => s + f.g, 0);
-  if (!await confirmar(`Desfazer a impressão nº ${imp.num}?`, `Vai tirar do estoque ${plural(movs.reduce((s, m) => s + m.d, 0), 'peça', 'peças')}${g ? ` e devolver <b>${fmtN(g, 1)} g</b> ao filamento` : ''}. A impressão sai da lista. Dá para usar “Desfazer” logo em seguida.`, 'Desfazer impressão', true)) return;
+  if (!await confirmar(`Desfazer a impressão nº ${imp.num}?`, `Vai tirar do estoque ${plural(movs.reduce((s, m) => s + m.d, 0), 'peça', 'peças')}${g ? ` e devolver <b>${fmtN(g, 1)} g</b> ao filamento` : ''}. A impressão sai da lista.${imp.prod ? ' A peça volta para a <b>🏭 Produção</b> (no acabamento); o filamento das partes continua descontado.' : ''} Dá para usar “Desfazer” logo em seguida.`, 'Desfazer impressão', true)) return;
   acao('desfazer impressão nº ' + imp.num, () => {
     S.movs = S.movs.filter(m => m.imp !== id);
     S.filmovs = S.filmovs.filter(f => f.imp !== id);
     S.impressoes = S.impressoes.filter(i => i.id !== id);
     for (const k of Object.keys(S.custos)) if (S.custos[k].imp === id) delete S.custos[k];
+    const o = imp.prod && (S.producao || []).find(x => x.id === imp.prod); if (o) { o.fim = null; o.imp = null; }   // volta para a Produção
   });
 }
 function mesaDaLista() {
@@ -4439,7 +4981,8 @@ document.addEventListener('click', async e => {
     case 'doaEditar': vendaAbrir(b.dataset.id, true); break;
     case 'finNovo': if (b.dataset.t === 'ent') vendaAbrir(null); else finAbrir(b.dataset.t, null, !!b.dataset.conta); break;
     case 'finEditar': { const l = S.finLanc.find(x => x.id === b.dataset.id); if (l && l.tipo === 'ent') vendaAbrir(l.id); else finAbrir(null, b.dataset.id); break; }
-    case 'finPagar': { const l = S.finLanc.find(x => x.id === b.dataset.id); if (l) { acao('pagar ' + l.desc, () => { l.pago = true; l.pagoEm = hojeISO(); }); toast('Conta paga: ' + l.desc, true); } break; }
+    case 'finPagar': { const l = S.finLanc.find(x => x.id === b.dataset.id); if (l) { const js = S.finLanc.filter(x => x === l || (l.compra && x.compra === l.compra && x.data === l.data && !x.pago));   // compra com vários itens: paga a parcela de todos juntos
+      acao('pagar ' + l.desc, () => { for (const x of js) { x.pago = true; x.pagoEm = hojeISO(); } }); toast('Conta paga: ' + js.map(x => x.desc).join(' + '), true); } break; }
     case 'finDespagar': { const l = S.finLanc.find(x => x.id === b.dataset.id); if (l) acao('voltar conta para a pagar', () => { l.pago = false; l.pagoEm = null; }); break; }
     case 'finExcluir': { const l = S.finLanc.find(x => x.id === b.dataset.id); if (l && l.venda) { vendaExcluir(l.id); break; } if (l && await confirmar('Excluir lançamento?', `<b>${esc(l.desc)}</b> — ${fmtR(l.valor)} (${dataBr(l.data)}). Dá para usar “Desfazer” logo em seguida.`, 'Excluir', true)) acao('excluir lançamento', () => { S.finLanc = S.finLanc.filter(x => x !== l); }); break; }
     case 'finFixa': finFixaAbrir(b.dataset.id); break;
@@ -4550,6 +5093,7 @@ document.addEventListener('change', async e => {
     const nv = v === '' ? null : Math.max(0, num(v));
     if (t.dataset.cad === 'linPeso' && l) acao('peso de ' + l.nome, () => { l.peso = nv; });
     const pi = t.closest('[data-pi]') ? +t.closest('[data-pi]').dataset.pi : -1, par = temPartes(l) ? l.partes[pi] : null;
+    if (par && t.dataset.cad === 'parNome') acao('nome da parte de ' + l.nome, () => { if (v) par.nome = v; else delete par.nome; });
     if (par && t.dataset.cad === 'parCor') acao('cor de ' + l.nome, () => { par.cor = v; });
     if (par && (t.dataset.cad === 'parG' || t.dataset.cad === 'parMin')) acao((t.dataset.cad === 'parG' ? 'gramas' : 'minutos') + ' de ' + l.nome, () => { par[t.dataset.cad === 'parG' ? 'g' : 'min'] = nv; somarPartes(l); });
     if (t.dataset.cad === 'catOrigem') acao(c.nome + ': ' + (v === 'compro' ? 'compro pronto' : 'imprimo'), () => { c.origem = v; c.proprios = []; c.comprados = []; });
@@ -4632,4 +5176,4 @@ iniciarNuvem();
 </body>
 </html>
 
-<!-- cores dos filamentos no cadastro -->
+<!-- produção, o que imprimir e compras ligadas ao estoque -->

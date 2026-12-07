@@ -285,6 +285,7 @@ html.trancado #portao{display:flex}
 .kb-col.kb-imp{background:#fdeeee}
 .kb-rola{max-height:68vh;overflow-y:auto;overscroll-behavior:contain;padding-right:2px}
 .kb-filtro{width:100%}
+.hist-rola{max-height:60vh;margin-top:8px}.hist-dia td{background:#f3eef9;font-weight:700;font-size:.82rem;padding:4px 8px}
 .imp-card{border-left-color:#e8a0a0}.imp-card .plano-btns{margin-top:4px}
 h2.prod-etapa{font-size:1.05rem;margin:0 0 4px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 h2.prod-etapa .badge{background:var(--roxo);color:#fff;border-radius:999px;padding:0 8px;font-size:.8rem}
@@ -2578,18 +2579,42 @@ function telaProducao(itens) {
     ${F.map(x => `<tr><td>${corBolinha(x.nome)} ${esc(x.nome)}</td><td style="text-align:right"><b>${fmtN(x.g, 0)} g</b></td>
       <td style="text-align:right">${fmtN(x.tem, 0)} g${x.rolos.length ? `<div class="peq muted">${x.rolos.map(r => 'nº ' + r.num).join(', ')}</div>` : ''}</td>
       <td class="peq" style="color:${x.falta ? 'var(--zero)' : 'var(--ok)'};white-space:nowrap">${x.falta ? (x.rolos.length ? `⚠️ faltam ${fmtN(x.g - x.tem, 0)} g` : '⚠️ sem rolo dessa cor') : '✓ dá'}</td></tr>`).join('')}
-    </tbody></table><p class="peq muted">Conta pelas gramas do cadastro, sem a purga. Por isso, deixe uma folguinha.</p></details>`;
+    </tbody></table><p class="peq muted">Conta pelas gramas do cadastro de cada parte.</p></details>`;
   const nImp = paraImprimir(itens || todosItens()).length;
   h += `<div class="kanban"><div class="kb-col kb-imp"><h2 class="prod-etapa">📋 O que imprimir <span class="badge" style="background:var(--zero)">${nImp}</span></h2><div class="peq muted" style="margin:-2px 0 6px">Abaixo do mínimo, do mais urgente</div>${colImprimir(itens || todosItens())}</div>` + ETAPAS_PROD.map(([et, nome, dica]) => {
     const os = ab.filter(o => etapaOrdem(o) === et);
     return `<div class="kb-col kb-${et}"><h2 class="prod-etapa">${nome} <span class="badge">${os.length}</span></h2><div class="peq muted" style="margin:-2px 0 6px">${dica}</div>
       <div class="kb-rola" data-rolv="${et}">${os.length ? os.map(cardOrdem).join('') : '<p class="peq muted kb-vazio">Nada aqui agora.</p>'}</div></div>`;
   }).join('') + `</div>`;
-  const prontas = (S.producao || []).filter(o => o.fim).sort((a, b) => b.fim.localeCompare(a.fim));
-  if (prontas.length) h += `<details class="cartao"><summary><b>📦 Prontas</b> <span class="peq muted">(já entraram no estoque)</span></summary>
-    <table class="lista"><tbody>${prontas.slice(0, 20).map(o => { const i = S.impressoes.find(x => x.id === o.imp);
-      return `<tr><td>${esc(o.nome)}${o.q > 1 ? ' ×' + o.q : ''}${o.cli ? `<div class="peq muted">para ${esc(o.cli)}</div>` : ''}</td><td class="peq muted">${fmtDia(diaLocal(o.fim))}</td>
-      <td class="peq">${i ? 'Impressão nº ' + i.num + (i.total != null ? ' · ' + fmtR(i.total) : '') : ''}</td></tr>`; }).join('')}</tbody></table></details>`;
+  h += historicoProducao();
+  return h;
+}
+/* histórico: impressões registradas + partes impressas na Produção + perdas, do mais novo para o mais antigo */
+function historicoProducao() {
+  const tipo = ['tudo', 'imp', 'parte', 'perda'].includes(UI.histTipo) ? UI.histTipo : 'tudo';
+  const rolo = id => { const r = S.rolos.find(x => x.id === id); return r ? 'rolo nº ' + r.num : ''; };
+  const ev = [];
+  for (const i of S.impressoes) ev.push({ tipo: 'imp', t: i.t, html: `<b>${i.prod ? '📦 Finalizada' : '🖨️ Impressão'} nº ${i.num}</b> · ${esc(i.linhas.map(x => x.q + '× ' + x.nome).join(', ')).slice(0, 160)}${i.obs && !i.prod ? `<div class="peq muted">${esc(i.obs)}</div>` : ''}`,
+    g: i.gTotal, h: i.h, custo: i.total, det: (i.rolos || []).map(r => rolo(r.rolo)).filter(Boolean).join(', '),
+    btns: `<button class="btn mini borda" data-a="impVer" data-id="${i.id}">Ver</button> ${i.prod ? '' : `<button class="btn mini borda" data-a="impEditar" data-id="${i.id}">✎</button> `}<button class="btn mini perigo" data-a="impDesfazer" data-id="${i.id}">Desfazer</button>` });
+  for (const o of S.producao || []) for (const p of o.partes) if (p.feito) ev.push({ tipo: 'parte', t: p.feito.t,
+    html: `🏭 <b>${esc(nomeParte(p))}</b>${p.nome && p.cor ? ` <span class="muted">(${esc(p.cor)})</span>` : ''} · ${esc(o.nome)}${o.q > 1 ? ' ×' + o.q : ''}${p.feito.obs ? `<div class="peq muted">${esc(p.feito.obs)}</div>` : ''}`,
+    g: p.feito.g, h: num(p.feito.min) / 60, custo: null, det: [rolo(p.feito.rolo), p.feito.purga ? 'com ' + fmtN(p.feito.purga, 1) + ' g de purga' : ''].filter(Boolean).join(' · '),
+    btns: o.fim ? '<span class="peq muted">peça pronta</span>' : `<button class="btn mini borda" data-pr="desmarcar" data-o="${o.id}" data-p="${p.id}" title="Desmarcar (o filamento volta para o rolo)">↩</button>` });
+  for (const x of S.perdas || []) ev.push({ tipo: 'perda', t: x.t, html: `❌ <b>Perda</b> · ${esc(x.motivo)}${x.peca ? ' · ' + esc(x.peca) : ''}`, g: x.gTotal, h: x.h, custo: x.custo,
+    det: (x.rolos || []).map(r => rolo(r.rolo)).filter(Boolean).join(', '), btns: '' });
+  const n = t => t === 'tudo' ? ev.length : ev.filter(e => e.tipo === t).length;
+  const lista = ev.filter(e => tipo === 'tudo' || e.tipo === tipo).sort((a, b) => b.t.localeCompare(a.t)).slice(0, 200);
+  let h = `<div class="cartao" style="margin-top:16px"><div class="linha-btns" style="justify-content:space-between;align-items:center"><h2 style="margin:0">📜 Histórico de impressão</h2>
+    <div class="chips compactos" style="margin:0">${[['tudo', 'Tudo'], ['imp', '🖨️ Impressões'], ['parte', '🏭 Partes'], ['perda', '❌ Perdas']].map(([id, nm]) => `<button class="chip ${tipo === id ? 'ativo' : ''}" data-a="filtro" data-f="histTipo" data-val="${id}">${nm}<span class="badge">${n(id)}</span></button>`).join('')}</div></div>`;
+  if (!lista.length) return h + `<p class="muted peq">Nada registrado ainda.</p></div>`;
+  let dia = '';
+  h += `<div class="kb-rola hist-rola" data-rolv="hist"><table class="lista"><tbody>` + lista.map(e => { const d = diaLocal(e.t), cab = d !== dia ? `<tr class="hist-dia"><td colspan="4">${fmtDia(d)}</td></tr>` : ''; dia = d;
+    return cab + `<tr><td>${e.html}${e.det ? `<div class="peq muted">${esc(e.det)}</div>` : ''}</td>
+      <td style="text-align:right;white-space:nowrap">${e.g ? fmtN(e.g, 0) + ' g' : '—'}${e.h > 0 ? `<div class="peq muted">${fmtHoras(e.h)}</div>` : ''}</td>
+      <td class="r-esconde" style="text-align:right;white-space:nowrap">${e.custo != null ? fmtR(e.custo) : '<span class="muted">—</span>'}</td>
+      <td style="text-align:right;white-space:nowrap">${e.btns}</td></tr>`; }).join('') + `</tbody></table></div>
+    <p class="peq muted" style="margin:8px 0 0">As partes impressas ganham custo quando a peça é finalizada (aparece como 📦 Finalizada).</p></div>`;
   return h;
 }
 function cardOrdem(o) {
@@ -2664,28 +2689,34 @@ async function marcarPartes(oid, pid) {
   if (!linhas.length) return;
   const uma = !!pid;
   const L = uma ? linhas.filter(x => x.p.id === pid) : linhas;
-  const corpo = (uma ? '' : `<p class="peq muted">Marque as partes que saíram nesta mesa. Se a purga apareceu no fatiador, some ela nas gramas de uma das partes.</p>`) +
+  const corpo = (uma ? '' : `<p class="peq muted">Marque as partes que saíram nesta mesa.</p>`) +
     L.map(({ o, p }) => `<div class="ord-dlg">${uma ? `<input type="hidden" name="s_${p.id}" value="1">` : `<label class="ord-sel"><input type="checkbox" name="s_${p.id}" value="1"></label>`}
       <div style="flex:1"><b>${p.cor ? corBolinha(p.cor) : ''} ${esc(nomeParte(p))}</b>${!oid ? ` <span class="peq muted">· ${esc(o.nome)}</span>` : ''}
         <div class="linha-btns" style="margin-top:4px;align-items:end">
           <label class="mini-campo" style="flex:1;min-width:170px">Rolo<select name="r_${p.id}">${opcoesRolos(roloDaCor(p.cor) || '')}</select></label>
           <label class="mini-campo">Gramas<input name="g_${p.id}" type="text" inputmode="decimal" value="${fmtIn(p.g)}" style="width:75px"></label>
           <label class="mini-campo">Minutos<input name="m_${p.id}" type="text" inputmode="decimal" value="${fmtIn(p.min)}" style="width:75px"></label></div></div></div>`).join('') +
-    `<label class="mini-campo" style="margin-top:8px">Data<input type="date" name="dia" value="${hojeISO()}" max="${hojeISO()}" style="width:auto"></label>
-    <p class="peq muted">O filamento sai do rolo agora. Sem rolo escolhido, não desconta nada (use se o filamento já foi descontado antes).</p>`;
+    `<div class="linha-btns" style="margin-top:8px;align-items:end">
+      <label class="mini-campo">Data<input type="date" name="dia" value="${hojeISO()}" max="${hojeISO()}" style="width:auto"></label>
+      <label class="mini-campo" style="flex:1;min-width:160px">Observação<input type="text" name="obs" placeholder="opcional (ex.: bico 0.4, mesa lisa)" style="width:100%"></label></div>
+    <p class="peq muted">Use as gramas do fatiador, já com a purga. O filamento sai do rolo agora. Sem rolo escolhido, não desconta nada (use se o filamento já foi descontado antes).</p>`;
   const v = await formulario(uma ? 'Imprimi: ' + esc(nomeParte(L[0].p)) : 'Quais partes saíram na impressão?', corpo, '✅ Marcar como impresso', f => {
     f.addEventListener('input', e => { const m = /^[rgm]_(.+)$/.exec(e.target.name || ''); if (m && f.elements['s_' + m[1]] && f.elements['s_' + m[1]].type === 'checkbox') f.elements['s_' + m[1]].checked = true; });
   });
   if (!v) return;
   const sel = L.filter(({ p }) => v['s_' + p.id]);
   if (!sel.length) return toast('Nenhuma parte marcada');
-  const t = dataDe(v.dia);
+  const t = dataDe(v.dia), purga = 0, obsTxt = String(v.obs || '').trim();
+  const gs = sel.map(({ p }) => round2(num(v['g_' + p.id]))), somaG = gs.reduce((a, b) => a + b, 0);
   acao(sel.length === 1 ? 'imprimi ' + nomeParte(sel[0].p) : 'imprimi ' + sel.length + ' partes', () => {
-    for (const { o, p } of sel) {
-      const rolo = v['r_' + p.id] || '', g = round2(num(v['g_' + p.id])), min = round2(num(v['m_' + p.id])), fm = rolo && g > 0 ? uid() : null;
-      if (fm) S.filmovs.push({ id: fm, t, rolo, g: -g, tipo: 'impressao', obs: 'Produção: ' + o.nome + ' · ' + nomeParte(p), prod: o.id });
+    sel.forEach(({ o, p }, j) => {
+      const pg = purga > 0 ? round2(somaG > 0 ? purga * gs[j] / somaG : purga / sel.length) : 0;
+      const rolo = v['r_' + p.id] || '', g = round2(gs[j] + pg), min = round2(num(v['m_' + p.id])), fm = rolo && g > 0 ? uid() : null;
+      if (fm) S.filmovs.push({ id: fm, t, rolo, g: -g, tipo: 'impressao', obs: 'Produção: ' + o.nome + ' · ' + nomeParte(p) + (obsTxt ? ' · ' + obsTxt : ''), prod: o.id });
       p.feito = { t, rolo, g, min: min || null, fm };
-    }
+      if (pg) p.feito.purga = pg;
+      if (obsTxt) p.feito.obs = obsTxt;
+    });
   });
   const gt = sel.reduce((s, { p }) => s + (p.feito.fm ? p.feito.g : 0), 0);
   const prontas = [...new Set(sel.map(x => x.o))].filter(o => etapaOrdem(o) === 'acabamento');
@@ -3293,7 +3324,7 @@ function telaImpressao() {
     <div class="linha-btns" style="margin-top:14px">${m.editando ? `<button class="btn ok" data-a="mesaRegistrar">✓ Salvar alterações</button><button class="btn borda" data-a="mesaCancelarEd">Cancelar edição</button>`
       : `<button class="btn ok" data-a="mesaRegistrar">✓ Registrar impressão</button><button class="btn borda" data-a="mesaLimpar">Limpar mesa</button>`}</div></div>`;
   h += cardParametros();
-  h += listaImpressoes();
+  h += `<p class="peq muted" style="margin-top:12px">📜 O histórico de impressões agora fica embaixo da <a href="#" data-a="vista" data-v="producao">🏭 Produção</a>.</p>`;
   return h;
 }
 function htmlMesaRes() {
@@ -5176,4 +5207,4 @@ iniciarNuvem();
 </body>
 </html>
 
-<!-- produção, o que imprimir e compras ligadas ao estoque -->
+<!-- histórico de impressão na produção -->

@@ -878,7 +878,8 @@ function todosItens() {
   return out;
 }
 function acharPorChave(k) {
-  const [ci, li, coi] = k.split('|');
+  if (!k) return null;
+  const [ci, li, coi] = String(k).split('|');
   const c = cat(ci); if (!c) return null;
   const l = c.linhas.find(x => x.id === li), co = c.colunas.find(x => x.id === coi);
   if (!l || !co) return null;
@@ -2528,13 +2529,16 @@ document.addEventListener('click', async e => {
 const ETAPAS_PROD = [['fila', '🕒 Na fila', 'Nenhuma parte impressa ainda'], ['imprimindo', '🖨️ Imprimindo', 'Já tem parte pronta, faltam outras'], ['acabamento', '✂️ Acabamento / montagem', 'Tudo impresso: falta montar, colar ou pintar']];
 const ordensAbertas = () => (S.producao || []).filter(o => !o.fim);
 const etapaOrdem = o => o.fim ? 'pronta' : o.partes.length && o.partes.every(p => p.feito) ? 'acabamento' : o.partes.some(p => p.feito) ? 'imprimindo' : 'fila';
-const nomeParte = p => p.nome || p.cor || 'Parte';
+const nomeParte = p => (p.placa ? 'Placa ' + p.placa + (p.nome ? (p.nome[0] === '(' ? ' ' : ' · ') + p.nome : '') : '') || p.nome || p.cor || 'Parte';
+/* põe as partes na ordem das placas do fatiador (sem número vão para o fim, na ordem em que estão) */
+const ordemPlacas = ps => ps.map((p, i) => [p, i]).sort((a, b) => (num(a[0].placa) || 1e9) - (num(b[0].placa) || 1e9) || a[1] - b[1]).map(x => x[0]);
+const placaDe = v => { const n = Math.round(num(v)); return n > 0 ? n : null; };
 function partesDoItem(c, l, co, q) {
   const vz = v => (num(v) > 0 ? round2(num(v) * q) : null);
-  if (temPartes(l)) return l.partes.flatMap(p => { const vezes = Math.max(1, Math.round(num(p.vezes) || 1));
-    if (vezes === 1) return [{ id: 'pp' + uid(), nome: p.nome || '', cor: corDaParte(p, co), g: vz(p.g), min: vz(p.min), feito: null }];
+  if (temPartes(l)) return ordemPlacas(l.partes).flatMap(p => { const vezes = Math.max(1, Math.round(num(p.vezes) || 1)), pl = placaDe(p.placa) ? { placa: placaDe(p.placa) } : {};
+    if (vezes === 1) return [Object.assign({ id: 'pp' + uid() }, pl, { nome: p.nome || '', cor: corDaParte(p, co), g: vz(p.g), min: vz(p.min), feito: null })];
     const n = vezes * q;   // mesa que se imprime várias vezes: uma linha para cada vez (gramas e minutos de 1 mesa)
-    return Array.from({ length: n }, (_, k) => ({ id: 'pp' + uid(), nome: (p.nome || corDaParte(p, co) || 'Parte') + ' (' + (k + 1) + 'ª de ' + n + ')', cor: corDaParte(p, co), g: num(p.g) > 0 ? round2(num(p.g)) : null, min: num(p.min) > 0 ? round2(num(p.min)) : null, feito: null })); });
+    return Array.from({ length: n }, (_, k) => Object.assign({ id: 'pp' + uid() }, pl, { nome: ((p.nome || (pl.placa ? '' : corDaParte(p, co) || 'Parte')) + ' (' + (k + 1) + 'ª de ' + n + ')').trim(), cor: corDaParte(p, co), g: num(p.g) > 0 ? round2(num(p.g)) : null, min: num(p.min) > 0 ? round2(num(p.min)) : null, feito: null })); });
   const lista = co.letra ? [co.base || co.nome, co.letra] : [co.nome === 'Única' ? '' : (co.base || co.nome)];
   return lista.map((cor, i) => ({ id: 'pp' + uid(), nome: '', cor, g: i ? null : vz(pesoPadrao(c, l)), min: i ? null : vz(tempoPadrao(c, l)), feito: null }));
 }
@@ -2625,7 +2629,7 @@ function cardOrdem(o) {
   const pend = o.partes.filter(p => !p.feito);
   return `<div class="ord-card ord-${et}">
     <div class="ord-topo"><div><b>${esc(o.nome)}</b>${o.q > 1 ? ` <b>×${o.q}</b>` : ''}${o.cli ? ` <span class="peq muted">· para ${esc(o.cli)}</span>` : ''}
-      <div class="peq muted">Começou ${fmtDia(diaLocal(o.criado))}${o.obs ? ' · ' + esc(o.obs) : ''}${a ? '' : ' · <span style="color:var(--zero)">item não está mais no cadastro</span>'}</div></div>
+      <div class="peq muted">Começou ${fmtDia(diaLocal(o.criado))}${o.obs ? ' · ' + esc(o.obs) : ''}${a ? '' : o.nova ? ' · 🆕 <b>peça nova</b>: entra no cadastro quando finalizar' : ' · <span style="color:var(--zero)">item não está mais no cadastro</span>'}</div></div>
       <div class="peq" style="text-align:right;white-space:nowrap"><b>${feitas} de ${tot}</b> partes<div class="ord-barra"><i style="width:${tot ? Math.round(feitas / tot * 100) : 0}%"></i></div></div></div>
     <div class="ord-partes">${o.partes.map(p => `<div class="ord-parte ${p.feito ? 'feita' : ''}">
       <span class="ord-tick">${p.feito ? '✅' : '⬜'}</span>
@@ -2633,57 +2637,117 @@ function cardOrdem(o) {
         <span class="peq muted">· ${p.feito ? `${fmtN(p.feito.g, 0)} g${p.feito.min ? ' · ' + fmtHoras(p.feito.min / 60) : ''} · impresso ${fmtDia(diaLocal(p.feito.t))}${p.feito.rolo ? ' · rolo nº ' + ((S.rolos.find(r => r.id === p.feito.rolo) || {}).num || '?') : ' · sem rolo'}`
           : `${num(p.g) > 0 ? fmtN(p.g, 0) + ' g' : '? g'}${num(p.min) > 0 ? ' · ' + fmtHoras(p.min / 60) : ''}`}</span></span>
       ${p.feito ? `<button class="btn mini borda" data-pr="desmarcar" data-o="${o.id}" data-p="${p.id}" title="Desmarcar (o filamento volta para o rolo)">↩</button>`
-        : `<button class="btn mini ok" data-pr="marcar" data-o="${o.id}" data-p="${p.id}">✅ Imprimi</button><button class="btn mini borda" data-pr="parteEd" data-o="${o.id}" data-p="${p.id}" title="Mudar nome, cor, gramas">✎</button>`}</div>`).join('')}</div>
+        : `<button class="btn mini ok" data-pr="marcar" data-o="${o.id}" data-p="${p.id}">✅ Imprimi</button><button class="btn mini borda" data-pr="parteEd" data-o="${o.id}" data-p="${p.id}" title="Mudar placa, nome, cor, gramas">✎</button>`}</div>`).join('')}</div>
     <div class="linha-btns" style="margin-top:8px">
       ${et === 'acabamento' ? `<button class="btn ok" data-pr="finalizar" data-o="${o.id}">📦 Finalizar: entrar no estoque</button>` : ''}
       ${pend.length > 1 ? `<button class="btn mini borda" data-pr="marcarVarias" data-o="${o.id}">✅ Imprimi várias partes</button>` : ''}
       ${pend.length ? `<button class="btn mini borda" data-pr="falhou" data-o="${o.id}">❌ Uma impressão falhou</button>` : ''}
-      <button class="btn mini borda" data-pr="parteAdd" data-o="${o.id}">+ Parte</button>
+      <button class="btn mini borda" data-pr="parteAdd" data-o="${o.id}">+ Placa</button>
       <button class="btn mini borda" data-pr="ordemEd" data-o="${o.id}">✎ Ordem</button>
       <button class="btn mini perigo" data-pr="excluir" data-o="${o.id}">Excluir</button></div></div>`;
 }
 const opcoesCatsProd = sel => S.categorias.filter(c => origemCat(c) !== 'compro' || c.id === sel).map(c => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${esc(c.nome)}</option>`).join('');
-function opcoesLinProd(cid, sel) { const c = cat(cid); return `<option value="">— escolha —</option>` + (c ? c.linhas.map(l => `<option value="${l.id}" ${l.id === sel ? 'selected' : ''}>${esc(l.nome)}${temPartes(l) && l.partes.length > 1 ? ' (' + l.partes.length + ' partes)' : ''}</option>`).join('') : ''); }
+const corUnicaAtiva = (c, l) => c && l && c.colunas.find(co => co.nome === 'Única' && ativo(c, l.id, co.id));
+function opcoesLinProd(cid, sel) { const c = cat(cid); return `<option value="">— escolha —</option>` + (c ? c.linhas.slice().sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')).map(l => `<option value="${l.id}" ${l.id === sel ? 'selected' : ''}>${esc(l.nome)}${corUnicaAtiva(c, l) && coresFixas(l) ? ' — ' + esc(coresFixas(l)) : ''}${temPartes(l) && l.partes.length > 1 ? ' (' + l.partes.length + ' placas)' : ''}</option>`).join('') : ''); }
 function opcoesColProd(cid, lid, sel) { const c = cat(cid), l = c && c.linhas.find(x => x.id === lid); if (!l) return '<option value="">— escolha a peça —</option>';
-  return c.colunas.filter(co => ativo(c, l.id, co.id)).map(co => `<option value="${co.id}" ${co.id === sel ? 'selected' : ''}>${esc(co.nome === 'Única' ? (coresFixas(l) || 'Única') : co.nome)}</option>`).join(''); }
+  return c.colunas.filter(co => ativo(c, l.id, co.id)).map(co => `<option value="${co.id}" ${co.id === sel ? 'selected' : ''}>${esc(co.nome === 'Única' ? (coresFixas(l) || 'Única') : co.nome)}</option>`).join('') +
+    (corUnicaAtiva(c, l) && coresFixas(l) ? `<option value="__cores">🎨 Outra combinação de cores…</option>` : ''); }
 function previaPartes(f) {
-  const c = cat(f.elements.cat.value), l = c && c.linhas.find(x => x.id === f.elements.lin.value), co = l && c.colunas.find(x => x.id === f.elements.col.value);
-  const q = Math.max(1, Math.round(num(f.elements.q.value)) || 1), el = f.querySelector('#prevPartes'); if (!el) return;
+  const el = f.querySelector('#prevPartes'), nova = f.elements.lin.value === '__nova';
+  f.querySelector('#blocoNova').hidden = !nova; f.querySelector('#blocoCor').hidden = nova;
+  const cN = cat(f.elements.cat.value), ncol = f.querySelector('#blocoNcol'); if (ncol) ncol.hidden = !nova || !cN || soUnica(cN, null);
+  if (nova || !el) { if (el) el.innerHTML = ''; return; }
+  const c = cat(f.elements.cat.value), l = c && c.linhas.find(x => x.id === f.elements.lin.value), outras = f.elements.col.value === '__cores';
+  const co = l && (outras ? corUnicaAtiva(c, l) : c.colunas.find(x => x.id === f.elements.col.value));
+  const q = Math.max(1, Math.round(num(f.elements.q.value)) || 1);
   if (!co) { el.innerHTML = ''; return; }
-  const ps = partesDoItem(c, l, co, q);
-  el.innerHTML = `<p class="peq" style="margin:8px 0 4px"><b>Partes que vão aparecer</b> <span class="muted">(do cadastro; dá para mudar depois)</span></p>` +
-    ps.map(p => `<div class="peq">${p.cor ? corBolinha(p.cor) : '⬜'} ${esc(nomeParte(p))}${p.nome && p.cor ? ' <span class="muted">(' + esc(p.cor) + ')</span>' : ''} · ${num(p.g) > 0 ? fmtN(p.g, 0) + ' g' : '? g'}${num(p.min) > 0 ? ' · ' + fmtHoras(p.min / 60) : ''}</div>`).join('') +
-    (!temPartes(l) ? `<p class="peq muted">Esta peça não está separada por partes no cadastro. Dá para separar em <b>Estoque › Cadastros</b> (🎨) ou usar <b>+ Parte</b> na ordem.</p>` : '');
+  const ps = partesDoItem(c, l, co, q), cs = [...new Set(ps.map(p => p.cor).filter(Boolean))];
+  el.innerHTML = `<p class="peq" style="margin:8px 0 4px"><b>Placas que vão aparecer</b> <span class="muted">(do cadastro; dá para mudar depois)</span></p>` +
+    ps.map(p => `<div class="peq">${p.cor ? corBolinha(p.cor) : '⬜'} ${esc(nomeParte(p))}${(p.nome || p.placa) && p.cor ? ' <span class="muted">(' + esc(p.cor) + ')</span>' : ''} · ${num(p.g) > 0 ? fmtN(p.g, 0) + ' g' : '? g'}${num(p.min) > 0 ? ' · ' + fmtHoras(p.min / 60) : ''}</div>`).join('') +
+    (!temPartes(l) ? `<p class="peq muted">Esta peça não está separada por placas no cadastro. Use <b>+ Placa</b> na ordem; ao finalizar, o sistema pergunta se guarda as placas no cadastro.</p>` : '') +
+    (outras && cs.length ? `<div class="lin-partes" style="margin-top:8px"><span class="peq"><b>🎨 Troque as cores</b> <span class="muted">(todas as placas daquela cor mudam juntas). Vira um item separado no estoque, com as mesmas placas.</span></span>
+      ${cs.map((cr, j) => `<div class="parte">${corBolinha(cr)} <span class="peq" style="min-width:90px">${esc(cr)}</span> <span class="peq muted">→</span>
+        <select name="tr_${j}" data-de="${esc(cr)}"><option value="">a mesma cor</option>${opcoesCores('', coresDoEstoque())}</select></div>`).join('')}</div>` : '');
 }
+const linhaPlacaNova = i => `<div class="parte"><span class="peq muted">Placa</span><input name="np_placa_${i}" type="text" inputmode="numeric" value="${i + 1}" class="num-p" style="width:46px;flex:0 0 46px">
+  <input name="np_nome_${i}" type="text" placeholder="o que tem (ex.: Base)" style="width:130px;flex:1 1 130px"><select name="np_cor_${i}" style="max-width:150px"><option value="">— cor —</option>${opcoesCores('', coresDoEstoque())}</select>
+  <input name="np_g_${i}" type="text" inputmode="decimal" placeholder="g" class="num-p" style="width:60px;flex:0 0 60px"><span class="peq muted">g</span>
+  <input name="np_min_${i}" type="text" inputmode="decimal" placeholder="min" class="num-p" style="width:60px;flex:0 0 60px"><span class="peq muted">min</span>
+  <span class="peq muted">×</span><input name="np_vz_${i}" type="text" inputmode="numeric" placeholder="1" class="num-p" style="width:46px;flex:0 0 46px"></div>`;
+const nomeOrdemCores = (nome, partes) => { const cs = [...new Set(partes.map(p => p.cor).filter(Boolean))]; return nome + (cs.length ? ' · ' + cs.join(' + ') : ''); };
 async function novaOrdem(pre) {
   const pa = pre && pre.k ? acharPorChave(pre.k) : null;
   const c0 = pa ? pa.c.id : UI.prodCat && cat(UI.prodCat) ? UI.prodCat : (S.categorias.find(c => origemCat(c) !== 'compro') || S.categorias[0]).id;
+  const linOpts = cid => opcoesLinProd(cid, '') + `<option value="__nova">🆕 Peça nova (ainda não está no cadastro)</option>`;
+  const colOpts = cid => { const c = cat(cid); return c ? c.colunas.map(co => `<option value="${co.id}">${esc(co.nome)}</option>`).join('') : ''; };
+  let nLinhas = 3;
   const v = await formulario('Nova ordem de produção', `
     <label class="campo">Categoria<select name="cat">${opcoesCatsProd(c0)}</select></label>
-    <label class="campo">Peça<select name="lin" required>${opcoesLinProd(c0, '')}</select></label>
-    <div class="linha-btns"><label class="campo" style="flex:1">Cor<select name="col">${opcoesColProd(c0, '')}</select></label>
+    <label class="campo">Peça<select name="lin" required>${linOpts(c0)}</select></label>
+    <div id="blocoNova" hidden>
+      <label class="campo">Nome da peça nova<input name="nnome" type="text" placeholder="ex.: Expositor de fotos"></label>
+      <label class="campo" id="blocoNcol" hidden>Cor da peça no estoque<select name="ncol">${colOpts(c0)}</select></label>
+      <div class="lin-partes"><span class="peq"><b>🖨️ Placas, como no fatiador</b> <span class="muted">(gramas e minutos de cada placa; × quantas vezes imprime ela para 1 peça)</span></span>
+        <div id="placasNova">${[0, 1, 2].map(linhaPlacaNova).join('')}</div>
+        <div class="parte"><button type="button" class="btn mini borda" id="maisPlaca">+ Placa</button></div></div>
+      <p class="peq muted">Quando você finalizar, a peça entra no cadastro já separada por placas, e vai para o estoque.</p></div>
+    <div class="linha-btns"><label class="campo" style="flex:1" id="blocoCor">Cor<select name="col">${opcoesColProd(c0, '')}</select></label>
       <label class="campo" style="width:90px">Quantidade<input name="q" type="text" inputmode="numeric" value="1"></label></div>
     <label class="campo">Para quem? <span class="muted peq">(opcional)</span><input name="cli" list="dlClientes" placeholder="deixe vazio se for para o estoque">${dlClientes()}</label>
     <label class="campo">Observação <span class="muted peq">(opcional)</span><input name="obs" type="text"></label>
     <div id="prevPartes"></div>`, 'Abrir ordem', f => {
       f.addEventListener('change', e => {
-        const n = e.target.name;
-        if (n === 'cat') { f.elements.lin.innerHTML = opcoesLinProd(f.elements.cat.value, ''); f.elements.col.innerHTML = opcoesColProd(f.elements.cat.value, ''); }
+        const n = e.target.name || '';
+        if (/^(tr_|np_)/.test(n)) return;   // não redesenha (perderia o que foi escolhido)
+        if (n === 'cat') { f.elements.lin.innerHTML = linOpts(f.elements.cat.value); f.elements.col.innerHTML = opcoesColProd(f.elements.cat.value, ''); f.elements.ncol.innerHTML = colOpts(f.elements.cat.value); }
         if (n === 'lin') f.elements.col.innerHTML = opcoesColProd(f.elements.cat.value, f.elements.lin.value);
         previaPartes(f);
       });
-      f.elements.q.addEventListener('input', () => previaPartes(f));
-      if (pa) { f.elements.lin.value = pa.l.id; f.elements.col.innerHTML = opcoesColProd(pa.c.id, pa.l.id); f.elements.col.value = pa.co.id; f.elements.q.value = String(pre.q || 1); previaPartes(f); }
+      f.querySelector('#maisPlaca').addEventListener('click', () => { f.querySelector('#placasNova').insertAdjacentHTML('beforeend', linhaPlacaNova(nLinhas++)); });
+      f.elements.q.addEventListener('input', () => { if (f.elements.lin.value !== '__nova') previaPartes(f); });
+      if (pa) { f.elements.lin.value = pa.l.id; f.elements.col.innerHTML = opcoesColProd(pa.c.id, pa.l.id); f.elements.col.value = pa.co.id; f.elements.q.value = String(pre.q || 1); }
+      previaPartes(f);
     });
   if (!v) return;
-  const c = cat(v.cat), l = c && c.linhas.find(x => x.id === v.lin), co = l && c.colunas.find(x => x.id === v.col);
-  if (!co) return toast('Escolha a peça e a cor');
-  const q = Math.max(1, Math.round(num(v.q)) || 1);
+  const c = cat(v.cat), q = Math.max(1, Math.round(num(v.q)) || 1);
+  if (!c) return;
   UI.prodCat = c.id;
+  const base = { id: 'o' + uid(), q, cli: (v.cli || '').trim(), obs: (v.obs || '').trim(), criado: new Date().toISOString(), fim: null, imp: null };
+  if (v.lin === '__nova') {
+    const nome = (v.nnome || '').trim(); if (!nome) return toast('Coloque o nome da peça nova');
+    const pl = [];
+    for (let i = 0; i < 60; i++) { if (!('np_cor_' + i in v)) continue;
+      const g = num(v['np_g_' + i]), cor = v['np_cor_' + i], nm = (v['np_nome_' + i] || '').trim();
+      if (!cor && !(g > 0) && !nm) continue;
+      const p = { cor, g: g > 0 ? round2(g) : null, min: num(v['np_min_' + i]) > 0 ? round2(num(v['np_min_' + i])) : null };
+      const pn = placaDe(v['np_placa_' + i]); if (pn) p.placa = pn; if (nm) p.nome = nm;
+      const vz = Math.round(num(v['np_vz_' + i])); if (vz > 1) p.vezes = vz;
+      pl.push(p); }
+    if (!pl.length) return toast('Coloque pelo menos uma placa');
+    const ncol = soUnica(c, null) ? (c.colunas[0] || {}).id : v.ncol;
+    const partes = partesDoItem(c, { partes: pl }, null, q);
+    acao('ordem de produção: ' + nome, () => {
+      S.producao.push(Object.assign(base, { k: null, nova: { cat: c.id, col: ncol || '', nome }, nome: nomeOrdemCores(nome, partes), partes }));
+    });
+    return toast('Ordem aberta. Ao finalizar, a peça entra no cadastro.', true);
+  }
+  let l = c.linhas.find(x => x.id === v.lin), co = l && (v.col === '__cores' ? corUnicaAtiva(c, l) : c.colunas.find(x => x.id === v.col));
+  if (!co) return toast('Escolha a peça e a cor');
+  let versao = null;
+  if (v.col === '__cores') {   // outra combinação de cores: vira (ou usa) um item próprio no cadastro, com as mesmas placas
+    const troca = {}, cs = [...new Set(partesDoItem(c, l, co, 1).map(p => p.cor).filter(Boolean))];
+    cs.forEach((cr, j) => { const para = v['tr_' + j]; if (para && semAcento(para) !== semAcento(cr)) troca[cr] = para; });
+    if (Object.keys(troca).length) {
+      const novas = l.partes.map(p => Object.assign({}, p, { cor: troca[p.cor] || p.cor })), sig = ps => JSON.stringify(ordemPlacas(ps).map(p => semAcento(p.cor || '')));
+      const ex = c.linhas.find(x => x !== l && semAcento(x.nome) === semAcento(l.nome) && temPartes(x) && corUnicaAtiva(c, x) && sig(x.partes) === sig(novas));
+      if (ex) l = ex; else versao = { id: 'l' + uid(), nome: l.nome, partes: novas, acab: l.acab };
+    }
+  }
   acao('ordem de produção: ' + l.nome, () => {
-    S.producao.push({ id: 'o' + uid(), k: chave(c.id, l.id, co.id), q, nome: nomeItem(c, l, co), cli: (v.cli || '').trim(), obs: (v.obs || '').trim(), criado: new Date().toISOString(), partes: partesDoItem(c, l, co, q), fim: null, imp: null });
+    if (versao) { c.linhas.splice(c.linhas.indexOf(l) + 1, 0, versao); somarPartes(versao); l = versao; const k = chave(c.id, l.id, co.id); S.itens[k] = Object.assign(S.itens[k] || {}, { ativo: true }); }
+    S.producao.push(Object.assign(base, { k: chave(c.id, l.id, co.id), nome: nomeItem(c, l, co), partes: partesDoItem(c, l, co, q) }));
   });
-  toast('Ordem aberta. Marque cada parte quando imprimir.', true);
+  toast(versao ? 'Ordem aberta. ' + nomeItem(c, l, co) + ' agora tem item próprio no estoque.' : 'Ordem aberta. Marque cada placa quando imprimir.', true);
 }
 /* marcar partes impressas: de uma ordem (ou de todas, para uma mesa com partes de várias peças) */
 async function marcarPartes(oid, pid) {
@@ -2750,8 +2814,9 @@ async function falhouParte(o) {
 }
 async function parteEditar(o, p) {
   const nova = !p, q = p || { nome: '', cor: '', g: null, min: null };
-  const v = await formulario(nova ? 'Nova parte' : 'Editar parte', `
-    <label class="campo">Nome da parte <span class="muted peq">(ex.: Base, Cestinhas)</span><input name="nome" type="text" value="${esc(q.nome || '')}"></label>
+  const v = await formulario(nova ? 'Nova placa / parte' : 'Editar placa / parte', `
+    <div class="linha-btns"><label class="campo" style="width:90px">Placa nº<input name="placa" type="text" inputmode="numeric" value="${placaDe(q.placa) || ''}" placeholder="nº"></label>
+    <label class="campo" style="flex:1">O que tem nela <span class="muted peq">(ex.: Base, Cestinhas)</span><input name="nome" type="text" value="${esc(q.nome || '')}"></label></div>
     <label class="campo">Cor<select name="cor"><option value="">— escolha a cor —</option>${opcoesCores(q.cor, coresDoEstoque())}</select></label>
     <div class="linha-btns"><label class="campo">Gramas<input name="g" type="text" inputmode="decimal" value="${fmtIn(q.g)}" style="width:100px"></label>
       <label class="campo">Minutos<input name="min" type="text" inputmode="decimal" value="${fmtIn(q.min)}" style="width:100px"></label></div>
@@ -2759,15 +2824,17 @@ async function parteEditar(o, p) {
   if (!v) return;
   if (v.tirar) { if (!await confirmar('Tirar ' + esc(nomeParte(p)) + ' da ordem?', '<p>Ela ainda não foi impressa, então nenhum filamento muda.</p>', 'Tirar', true)) return;
     return acao('tirar parte ' + nomeParte(p), () => { o.partes = o.partes.filter(x => x !== p); }); }
-  const dados = { nome: v.nome.trim(), cor: v.cor, g: num(v.g) > 0 ? round2(num(v.g)) : null, min: num(v.min) > 0 ? round2(num(v.min)) : null };
-  acao((nova ? 'nova parte em ' : 'editar parte de ') + o.nome, () => { if (nova) o.partes.push(Object.assign({ id: 'pp' + uid(), feito: null }, dados)); else Object.assign(p, dados); });
+  const dados = { placa: placaDe(v.placa), nome: v.nome.trim(), cor: v.cor, g: num(v.g) > 0 ? round2(num(v.g)) : null, min: num(v.min) > 0 ? round2(num(v.min)) : null };
+  if (!dados.placa) delete dados.placa;
+  acao((nova ? 'nova parte em ' : 'editar parte de ') + o.nome, () => { if (nova) o.partes.push(Object.assign({ id: 'pp' + uid(), feito: null }, dados)); else { if (!dados.placa) delete p.placa; Object.assign(p, dados); } o.partes = ordemPlacas(o.partes); });
 }
 async function ordemEditar(o) {
-  const v = await formulario('Editar ordem', `<p><b>${esc(o.nome)}</b>${o.q > 1 ? ' ×' + o.q : ''}</p>
+  const v = await formulario('Editar ordem', (o.nova && !o.k ? `<label class="campo">Nome da peça nova<input name="nnome" type="text" value="${esc(o.nova.nome)}"></label>` : `<p><b>${esc(o.nome)}</b>${o.q > 1 ? ' ×' + o.q : ''}</p>`) + `
     <label class="campo">Para quem? <span class="muted peq">(opcional)</span><input name="cli" list="dlClientes" value="${esc(o.cli || '')}">${dlClientes()}</label>
     <label class="campo">Observação<input name="obs" type="text" value="${esc(o.obs || '')}"></label>`);
   if (!v) return;
-  acao('editar ordem ' + o.nome, () => { o.cli = v.cli.trim(); o.obs = v.obs.trim(); });
+  acao('editar ordem ' + o.nome, () => { o.cli = v.cli.trim(); o.obs = v.obs.trim();
+    if (o.nova && !o.k && (v.nnome || '').trim()) { o.nova.nome = v.nnome.trim(); o.nome = nomeOrdemCores(o.nova.nome, o.partes); } });
 }
 async function ordemExcluir(o) {
   const fs = o.partes.filter(p => p.feito && p.feito.fm), g = fs.reduce((s, p) => s + p.feito.g, 0);
@@ -2781,16 +2848,49 @@ async function ordemExcluir(o) {
     S.producao = S.producao.filter(x => x !== o);
   });
 }
+/* placas da ordem → partes do cadastro (para 1 peça), juntando as repetidas em “× vezes” e voltando às cores do cadastro se foram trocadas */
+function placasDaOrdem(o) {
+  const q = o.q || 1, gr = new Map();
+  for (const p of o.partes) {
+    const nome = (p.nome || '').replace(/\s*\(\d+ª de \d+\)$/, '').trim(), cor = (o.troca && o.troca[p.cor]) || p.cor || '';
+    const g = num(p.feito && p.feito.g > 0 ? p.feito.g : p.g), min = num(p.feito && p.feito.min > 0 ? p.feito.min : p.min);
+    const key = [p.placa || '', semAcento(nome), semAcento(cor)].join('|');
+    const x = gr.get(key) || { placa: p.placa || null, nome, cor, gs: [], ms: [] }; x.gs.push(g); x.ms.push(min); gr.set(key, x);
+  }
+  const med = a => a.reduce((s, v) => s + v, 0) / a.length;
+  return ordemPlacas([...gr.values()].map(x => { const n = x.gs.length, vezes = n > 1 ? Math.max(1, Math.round(n / q)) : 1;
+    const g = round2(n > 1 ? med(x.gs) : x.gs[0] / q), min = round2(n > 1 ? med(x.ms) : x.ms[0] / q), p = {};
+    if (x.placa) p.placa = x.placa; if (x.nome) p.nome = x.nome; p.cor = x.cor; p.g = g > 0 ? g : null; p.min = min > 0 ? min : null; if (vezes > 1) p.vezes = vezes; return p; }));
+}
+const assinaturaPlacas = ps => JSON.stringify(ordemPlacas(ps || []).map(p => [placaDe(p.placa) || 0, semAcento(p.nome || ''), semAcento(p.cor || ''), Math.round(num(p.g)), Math.round(num(p.min)), vezesP(p)]));
 async function finalizarOrdem(o) {
-  const a = acharPorChave(o.k); if (!a) return alerta('Peça não encontrada', 'Esta peça não está mais no cadastro, então não tem onde entrar no estoque.');
+  let a = acharPorChave(o.k);
+  const nova = !a && o.nova && cat(o.nova.cat);
+  if (!a && !nova) return alerta('Peça não encontrada', 'Esta peça não está mais no cadastro, então não tem onde entrar no estoque.');
   const gT = o.partes.reduce((s, p) => s + num(p.feito && p.feito.g), 0), minT = o.partes.reduce((s, p) => s + num(p.feito && p.feito.min), 0);
-  const ac = acabPadrao(a.c, a.l);
+  const ac = a ? acabPadrao(a.c, a.l) : null, placas = placasDaOrdem(o);
+  const podeAtu = a && a.co.nome === 'Única' && assinaturaPlacas(placas) !== assinaturaPlacas(a.l.partes);
+  const lista = placas.map(p => `<div class="peq">${p.cor ? corBolinha(p.cor) : '⬜'} ${esc(nomeParte(p) === p.cor ? (p.cor || 'Parte') : nomeParte(p))}${(p.nome || p.placa) && p.cor ? ' <span class="muted">(' + esc(p.cor) + ')</span>' : ''} · ${p.g ? fmtN(p.g, 0) + ' g' : '? g'}${p.min ? ' · ' + fmtHoras(p.min / 60) : ''}${p.vezes ? ' · <b>×' + p.vezes + '</b>' : ''}</div>`).join('');
   const v = await formulario('📦 Finalizar ' + esc(o.nome), `<p>Entra no estoque: <b>+${o.q} ${esc(o.nome)}</b></p>
     <p class="peq">Filamento de todas as partes: <b>${fmtN(gT, 0)} g</b> · impressão: <b>${minT ? fmtHoras(minT / 60) : '—'}</b></p>
+    ${nova ? `<div class="aviso verde" style="display:block"><b>🆕 Peça nova:</b> “${esc(o.nova.nome)}” entra no cadastro de <b>${esc(cat(o.nova.cat).nome)}</b> com estas placas (para 1 peça):${lista}</div>` : ''}
+    ${podeAtu ? `<label class="peq" style="display:flex;gap:6px;align-items:flex-start;margin:8px 0"><input type="checkbox" name="atuCad" value="1" checked> <span><b>Atualizar o cadastro</b> com as placas desta ordem (do jeito que você imprimiu). Da próxima vez já vem assim:${lista}</span></label>` : ''}
     <label class="campo">Acabamento / montagem de 1 peça (minutos)<input name="acab" type="text" inputmode="decimal" value="${fmtIn(ac)}" placeholder="0" style="width:120px"></label>
     <label class="campo">Data<input type="date" name="dia" value="${hojeISO()}" max="${hojeISO()}" style="width:auto"></label>
     <p class="peq muted">Vira uma impressão numerada no histórico, com o custo de todas as partes. O filamento não sai de novo (já saiu quando você marcou cada parte).</p>`, '📦 Finalizar');
   if (!v) return;
+  if (nova) {   // cria o item no cadastro antes de entrar no estoque
+    const c = cat(o.nova.cat), co = c.colunas.find(x => x.id === o.nova.col) || c.colunas.find(x => x.nome === 'Única') || c.colunas[0];
+    if (!co) return alerta('Falta a cor', 'Esta categoria não tem cores cadastradas.');
+    acao('cadastrar ' + o.nova.nome, () => {
+      let l = c.linhas.find(x => semAcento(x.nome) === semAcento(o.nova.nome));
+      if (!l) { l = { id: 'l' + uid(), nome: o.nova.nome }; c.linhas.push(l); }
+      l.partes = placas; somarPartes(l);
+      if (!ativo(c, l.id, co.id)) S.itens[chave(c.id, l.id, co.id)] = Object.assign(S.itens[chave(c.id, l.id, co.id)] || {}, { ativo: true });
+      o.k = chave(c.id, l.id, co.id);
+    });
+    a = acharPorChave(o.k); if (!a) return alerta('Ops', 'Não consegui cadastrar a peça.');
+  } else if (v.atuCad) acao('placas de ' + a.l.nome, () => { a.l.partes = placas; somarPartes(a.l); });
   const rol = new Map(); for (const p of o.partes) if (p.feito && p.feito.g > 0) rol.set(p.feito.rolo || '', (rol.get(p.feito.rolo || '') || 0) + p.feito.g);
   const m = { linhas: [{ cat: a.c.id, lin: a.l.id, col: a.co.id, q: String(o.q), peso: fmtIn(round2(gT / o.q)), tempo: minT ? fmtIn(round2(minT / o.q)) : '', acab: v.acab }],
     rolos: [...rol].map(([rolo, g]) => ({ rolo, g: String(g) })), h: '', min: minT ? String(minT) : '' };
@@ -2945,8 +3045,8 @@ function htmlPartes(c, l) {
   const ops = sel => `<option value="" ${!sel ? 'selected' : ''}>— escolha a cor —</option>` + (fixa ? '' : `<option value="@1" ${sel === '@1' ? 'selected' : ''}>${n.c1 ? esc(n.c1) + ' (1ª cor)' : '1ª cor da peça'}</option>`) +
     (!fixa && n.tem2 ? `<option value="@2" ${sel === '@2' ? 'selected' : ''}>${n.c2 ? esc(n.c2) + ' (2ª cor)' : '2ª cor da peça'}</option>` : '') +
     (fixa ? '' : `<option disabled>── cor fixa ──</option>`) + opcoesCores(sel && sel[0] !== '@' ? sel : '', coresDoEstoque());
-  return `<div class="lin-partes"><span class="peq"><b>🎨 Partes e cores desta peça</b> <span class="muted">(${fixa ? 'uma linha por mesa do fatiador: nome (ex.: Mesa 1), cor do rolo, gramas e minutos dessa mesa, e × quantas vezes ela é impressa' : 'uma linha por mesa do fatiador: nome (ex.: Mesa 1), cor, gramas e minutos dessa mesa, e × quantas vezes ela é impressa'})</span></span>` +
-    l.partes.map((p, i) => `<div class="parte" data-pi="${i}"><input type="text" data-cad="parNome" value="${esc(p.nome || '')}" placeholder="nome da parte (ex.: Base)" style="width:150px"><select data-cad="parCor">${ops(p.cor)}</select>
+  return `<div class="lin-partes"><span class="peq"><b>🎨 Partes e cores desta peça</b> <span class="muted">(${fixa ? 'uma linha por placa do fatiador: nº da placa, o que tem nela, cor do rolo, gramas e minutos dessa placa, e × quantas vezes ela é impressa' : 'uma linha por placa do fatiador: nº da placa, o que tem nela, cor, gramas e minutos dessa placa, e × quantas vezes ela é impressa'})</span></span>` +
+    l.partes.map((p, i) => `<div class="parte" data-pi="${i}"><span class="peq muted">Placa</span><input type="text" inputmode="numeric" data-cad="parPlaca" value="${placaDe(p.placa) || ''}" placeholder="nº" title="Número da placa no fatiador (as partes ficam nessa ordem)" class="num-p" style="width:46px;flex:0 0 46px"><input type="text" data-cad="parNome" value="${esc(p.nome || '')}" placeholder="o que tem (ex.: Base)" style="width:150px"><select data-cad="parCor">${ops(p.cor)}</select>
       <input type="text" inputmode="decimal" data-cad="parG" value="${fmtIn(p.g)}" placeholder="g" class="num-p"><span class="peq muted">g</span>
       <input type="text" inputmode="decimal" data-cad="parMin" value="${fmtIn(p.min)}" placeholder="min" class="num-p"><span class="peq muted">min</span>
       <span class="peq muted">×</span><input type="text" inputmode="numeric" data-cad="parVezes" value="${vezesP(p) > 1 ? vezesP(p) : ''}" placeholder="1" title="Quantas vezes você imprime esta mesa para fazer 1 peça" class="num-p" style="width:46px;flex:0 0 46px"><span class="peq muted">vez(es)</span>
@@ -5130,6 +5230,7 @@ document.addEventListener('change', async e => {
     if (t.dataset.cad === 'linPeso' && l) acao('peso de ' + l.nome, () => { l.peso = nv; });
     const pi = t.closest('[data-pi]') ? +t.closest('[data-pi]').dataset.pi : -1, par = temPartes(l) ? l.partes[pi] : null;
     if (par && t.dataset.cad === 'parVezes') acao('vezes de ' + l.nome, () => { const n = Math.round(num(v)); if (n > 1) par.vezes = n; else delete par.vezes; somarPartes(l); });
+    if (par && t.dataset.cad === 'parPlaca') acao('placa de ' + l.nome, () => { const n = placaDe(v); if (n) par.placa = n; else delete par.placa; l.partes = ordemPlacas(l.partes); });
     if (par && t.dataset.cad === 'parNome') acao('nome da parte de ' + l.nome, () => { if (v) par.nome = v; else delete par.nome; });
     if (par && t.dataset.cad === 'parCor') acao('cor de ' + l.nome, () => { par.cor = v; });
     if (par && (t.dataset.cad === 'parG' || t.dataset.cad === 'parMin')) acao((t.dataset.cad === 'parG' ? 'gramas' : 'minutos') + ' de ' + l.nome, () => { par[t.dataset.cad === 'parG' ? 'g' : 'min'] = nv; somarPartes(l); });
@@ -5213,4 +5314,4 @@ iniciarNuvem();
 </body>
 </html>
 
-<!-- partes por mesa (× vezes) -->
+<!-- placas numeradas, peça nova e versões de cor -->

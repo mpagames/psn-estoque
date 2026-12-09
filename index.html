@@ -275,8 +275,8 @@ html.trancado #portao{display:flex}
   .cli-grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:0 12px}
   .cli-card .linha-btns{gap:6px}
 .bolinha.bp{width:14px;height:14px}
-.kanban{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;align-items:start;margin-top:12px}
-.kb-col{background:#f3eef9;border-radius:14px;padding:10px;min-height:120px}.kb-col.kb-imprimindo{background:#fbf5e3}.kb-col.kb-acabamento{background:#eaf6ec}
+.kanban{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;align-items:stretch;margin-top:12px}
+.kb-col{background:#f3eef9;border-radius:14px;padding:10px;min-height:120px;display:flex;flex-direction:column}.kb-col.kb-imprimindo{background:#fbf5e3}.kb-col.kb-acabamento{background:#eaf6ec}
 .kb-vazio{text-align:center;padding:20px 0}
 .kb-col .ord-card{padding:9px 10px}.kb-col .ord-topo{flex-direction:column;gap:4px}.kb-col .ord-topo>div:last-child{text-align:left!important}
 .kb-col .ord-barra{width:100%}.kb-col .ord-parte{padding:5px 6px}.kb-col .linha-btns .btn{font-size:.78rem}
@@ -284,6 +284,7 @@ html.trancado #portao{display:flex}
 @media (max-width:640px){.kanban{grid-template-columns:1fr}}
 .kb-col.kb-imp{background:#fdeeee}
 .kb-rola{max-height:68vh;overflow-y:auto;overscroll-behavior:contain;padding-right:2px}
+@media (min-width:641px){.kb-col{height:80vh}.kb-col>.kb-rola{flex:1 1 0;min-height:0;max-height:none}}   /* todas as colunas da produção com a mesma altura; a lista rola por dentro */
 .kb-filtro{width:100%}
 .hist-rola{max-height:60vh;margin-top:8px}.hist-dia td{background:#f3eef9;font-weight:700;font-size:.82rem;padding:4px 8px}
 .imp-card{border-left-color:#e8a0a0}.imp-card .plano-btns{margin-top:4px}
@@ -5329,4 +5330,4 @@ iniciarNuvem();
 </body>
 </html>
 
-<!-- unidade na compra, usei em metros, sugestão de filamento -->
+<!-- colunas da produção do mesmo tamanho -->

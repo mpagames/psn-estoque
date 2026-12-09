@@ -1221,7 +1221,8 @@ function htmlSubEst(i) {
       <label class="mini-campo">Categoria<select name="pcat_${i}"><option value="">— escolha —</option>${cs.map(c => `<option value="${c.id}">${esc(c.nome)}${origemCat(c) === 'compro' ? '' : ' (impressos)'}</option>`).join('')}</select></label>
       <label class="mini-campo">Item<select name="plin_${i}"><option value="">— escolha a categoria —</option></select></label>
       <label class="mini-campo">Cor<select name="pcol_${i}"><option value="">—</option></select></label>
-      <label class="mini-campo">Quantidade<input type="text" inputmode="decimal" name="pq_${i}" value="1" style="width:65px"></label></div>
+      <label class="mini-campo">Quantidade<input type="text" inputmode="decimal" name="pq_${i}" value="1" style="width:65px"></label>
+      <label class="mini-campo">Contar em<select name="pun_${i}">${UNIDADES.map(([u, n]) => `<option value="${u}">${n}</option>`).join('')}</select></label></div>
     <div class="linha-btns gi-subl"><label class="mini-campo gi-pnovo" style="display:none;flex:1">Nome do item novo<input type="text" name="pnovo_${i}" style="width:100%"></label>
       <label class="mini-campo gi-pcnova" style="display:none;flex:1">Nome da cor nova<input type="text" name="pcor_${i}" list="dlGiCores" style="width:100%"></label></div>
     <p class="peq gi-st" style="margin:4px 0 0"></p>`;
@@ -1294,7 +1295,9 @@ async function finNovoGasto(comoConta, pre) {
         if (!c || !lid || !cid) { st.innerHTML = '<span class="muted">Escolha a categoria, o item e a cor.</span>'; return; }
         const nome = (lid === '__novo' ? E('pnovo', i).value.trim() || 'item novo' : c.linhas.find(l => l.id === lid).nome) + (cid === '__nova' ? ' · ' + (E('pcor', i).value.trim() || 'cor nova') : (c.colunas.find(x => x.id === cid).nome === 'Única' ? '' : ' · ' + c.colunas.find(x => x.id === cid).nome));
         const k = lid !== '__novo' && cid !== '__nova' ? chave(c.id, lid, cid) : null, tem = k ? (Q[k] || 0) : 0;
-        st.innerHTML = q > 0 ? `✓ Entra no estoque: <b>+${fmtN(q, 2)} ${esc(nome)}</b>${k ? ` (tem ${tem}, fica ${fmtN(tem + q, 2)})` : ' <span class="muted">(vou criar no cadastro)</span>'}${val > 0 ? ` · custo de 1: <b>${fmtR(val / q)}</b>` : ''}` : 'Coloque a quantidade.';
+        const u = E('pun', i) ? E('pun', i).value : 'un', l0 = c.linhas.find(x => x.id === lid), uAtual = l0 ? unidadeDe(c, l0) : u, un = n => u === 'un' ? fmtN(n, 2) : fmtN(n, 2) + ' ' + u;
+        const mudaUn = l0 && u !== uAtual ? (c.colunas.some(co => (Q[chave(c.id, l0.id, co.id)] || 0) !== 0) ? `<br><span style="color:var(--zero)">⚠️ Este item já conta em <b>${esc((UNIDADES.find(x => x[0] === uAtual) || [, uAtual])[1])}</b> e tem estoque. Use a mesma medida (ou mude no cadastro).</span>` : `<br><span class="muted">O item passa a contar em ${esc((UNIDADES.find(x => x[0] === u) || [, u])[1])}.</span>`) : '';
+        st.innerHTML = q > 0 ? `✓ Entra no estoque: <b>+${un(q)} ${esc(nome)}</b>${k ? ` (tem ${un(tem)}, fica ${un(tem + q)})` : ' <span class="muted">(vou criar no cadastro)</span>'}${val > 0 ? ` · custo de 1${u === 'un' ? '' : ' ' + u}: <b>${fmtR(val / q)}</b>` : ''}${mudaUn}` : 'Coloque a quantidade.';
       }
     };
     const atualizar = () => {
@@ -1322,6 +1325,7 @@ async function finNovoGasto(comoConta, pre) {
       const n = e.target.name || '', m = /^(\w+)_(\d+)$/.exec(n); if (!m) return; const [, campo, i] = m;
       if (campo === 'tipo') { mexeuTipo.add(i); montarSub(i); }
       if (campo === 'pcat') { E('plin', i).innerHTML = opsLinEst(e.target.value); E('pcol', i).innerHTML = opsColEst(e.target.value, ''); const c = cat(e.target.value); if (c && !E('cat', i).value.trim()) E('cat', i).value = ''; }
+      if (campo === 'pcat' || campo === 'plin') { const c = cat(E('pcat', i).value), l = c && c.linhas.find(x => x.id === E('plin', i).value); if (E('pun', i)) E('pun', i).value = unidadeDe(c || {}, l); }
       if (campo === 'plin') { E('pcol', i).innerHTML = opsColEst(E('pcat', i).value, e.target.value); if (e.target.value && e.target.value !== '__novo' && !E('desc', i).value.trim()) E('desc', i).value = e.target.selectedOptions[0].textContent; }
     });
     f.addEventListener('input', e => {
@@ -1362,7 +1366,9 @@ async function finNovoGasto(comoConta, pre) {
       if (lid === '__novo' && !g('pnovo')) erros.push(x.desc + ': escreva o nome do item novo.');
       if (cid === '__nova' && !g('pcor')) erros.push(x.desc + ': escreva o nome da cor nova.');
       if (!(q > 0)) erros.push(x.desc + ': coloque a quantidade.');
-      x.est = { c, lid, cid, q, novoLin: g('pnovo'), novaCor: g('pcor') };
+      const un = g('pun') || 'un', l0 = c.linhas.find(l => l.id === lid);
+      if (l0 && un !== unidadeDe(c, l0) && c.colunas.some(co => (Q[chave(c.id, l0.id, co.id)] || 0) !== 0)) erros.push(x.desc + ': este item já conta em ' + ((UNIDADES.find(u => u[0] === unidadeDe(c, l0)) || [, ''])[1]) + '. Use a mesma medida.');
+      x.est = { c, lid, cid, q, un, novoLin: g('pnovo'), novaCor: g('pcor') };
       if (!x.cat) { const t = semAcento(c.nome + ' ' + x.desc); x.cat = /cordinh|argola|mosquet/.test(t) ? 'Cordinhas e argolas' : /switch/.test(t) ? 'Switches e peças' : /embala|saquinho|caixa|bolha|palha|sacola/.test(t) ? 'Embalagens' : 'Pingentes e acessórios'; }
     }
   }
@@ -1385,11 +1391,12 @@ async function finNovoGasto(comoConta, pre) {
         if (lid === '__novo') { const ex = c.linhas.find(l => semAcento(l.nome) === semAcento(x.est.novoLin)); if (ex) lid = ex.id; else { const l = { id: 'l' + uid(), nome: x.est.novoLin }; c.linhas.push(l); lid = l.id; } }
         if (cid === '__nova') { const nome = x.est.novaCor, ex = c.colunas.find(co => semAcento(co.nome) === semAcento(nome));
           if (ex) cid = ex.id; else { const co = { id: 'c' + uid(), nome, base: nome, letra: '', hex1: hexDaCorFil(nome), hex2: '' }; c.colunas.push(co); cid = co.id; } }
-        const k = chave(c.id, lid, cid);
+        const k = chave(c.id, lid, cid), lin = c.linhas.find(l => l.id === lid);
+        if (lin && x.est.un) { if (x.est.un === (c.unidade || 'un')) delete lin.unidade; else lin.unidade = x.est.un; }
         if (!ativo(c, lid, cid)) S.itens[k] = Object.assign(S.itens[k] || {}, { ativo: true });
         S.movs.push({ id: uid(), t, k, d: x.est.q, tipo: 'entrada', obs: 'Compra: ' + x.desc });
         S.custos[k] = { v: round2(x.valor / x.est.q), t, compra: true };
-        avisos.push('📦 +' + fmtN(x.est.q, 2) + ' ' + (c.linhas.find(l => l.id === lid) || {}).nome);
+        avisos.push('📦 +' + comUn(x.est.q, c, lin) + ' ' + (lin || {}).nome);
       }
     }
   };
@@ -1847,7 +1854,7 @@ const origemCat = c => c.origem || (DE_FORNECEDOR.includes(c.id) ? 'compro' : 'i
 const comprado = (c, l) => origemCat(c) === 'compro' ? !(c.proprios || []).includes(l.id) : (c.comprados || []).includes(l.id);
 const UNIDADES = [['un', 'unidades'], ['g', 'gramas'], ['m', 'metros'], ['cm', 'centímetros'], ['ml', 'mililitros']];
 const unidadeDe = (c, l) => (l && l.unidade) || c.unidade || 'un';
-const comUn = (q, c, l) => { const u = unidadeDe(c, l); return u === 'un' ? String(q) : fmtN(q, 0) + ' ' + u; };
+const comUn = (q, c, l) => { const u = unidadeDe(c, l); return u === 'un' ? String(q) : fmtN(q, u === 'g' || u === 'ml' ? 0 : 2) + ' ' + u; };
 const NAO_VAI_PRO_CATALOGO = ['natal', 'decoracao', 'pingentes', 'switches'];
 const chaveCat = (...p) => p.map(x => semAcento(String(x || '')).replace(/\s+/g, ' ').trim()).join('|');
 function coresComFilamento() {
@@ -1899,9 +1906,11 @@ const comprasAbertas = () => S.compras.filter(x => !x.feito);
 function sugestoesCompra() {
   calcular();
   const sal = saldosRolos(), sug = [], naLista = new Set(S.compras.filter(x => !x.feito && x.auto).map(x => x.auto));
+  const autoRolo = r => 'rolo:' + semAcento(r.cor) + '|' + semAcento(r.marca || '') + '|' + semAcento(r.fab || '');
+  const temCheio = new Set(S.rolos.filter(r => !r.arquivado && statusRolo(r, sal[r.id] || 0) === 'ok').map(autoRolo));   // já tem outro rolo igual com filamento
   for (const r of rolosAcabando()) {
-    const auto = 'rolo:' + semAcento(r.cor) + '|' + semAcento(r.marca || '') + '|' + semAcento(r.fab || '');
-    if (naLista.has(auto) || sug.some(x => x.auto === auto)) continue;
+    const auto = autoRolo(r);
+    if (naLista.has(auto) || temCheio.has(auto) || sug.some(x => x.auto === auto)) continue;
     sug.push({ auto, desc: 'Filamento ' + [r.material, r.cor].filter(Boolean).join(' ') + ([r.marca, r.fab].filter(Boolean).length ? ' (' + [r.marca, r.fab].filter(Boolean).join(' ') + ')' : ''),
       motivo: `rolo nº ${r.num} com ${fmtN(Math.max(0, sal[r.id] || 0), 0)} g`, qtd: 1, valor: r.preco || null, cor: r.hex });
   }
@@ -2098,7 +2107,7 @@ function gradeCategoria(c) {
       const temMinProprio = S.itens[k] && S.itens[k].min != null;
       tds += `<td><div class="cel st-${st}${passa ? '' : ' apagada'}" data-k="${esc(k)}">
         <button class="menos" data-a="menos" aria-label="Tirar 1">−</button>
-        <button class="qtd" data-a="abrir" title="mínimo ${min}">${q}${unidadeDe(c, l) !== 'un' ? `<small>${unidadeDe(c, l)}</small>` : ''}${temMinProprio ? `<small>mín ${min}</small>` : ''}</button>
+        <button class="qtd" data-a="abrir" title="mínimo ${min}">${fmtN(q, 2)}${unidadeDe(c, l) !== 'un' ? `<small>${unidadeDe(c, l)}</small>` : ''}${temMinProprio ? `<small>mín ${min}</small>` : ''}</button>
         <button class="mais" data-a="mais" aria-label="Pôr 1">+</button></div></td>`;
     }
     if (UI.situacao !== 'todos' && !tem) continue;
@@ -5047,10 +5056,11 @@ function abrirItem(k) {
   const hist = S.movs.filter(m => m.k === k).slice(-15).reverse();
   abrirDialogo(`<div class="dlg-corpo">
     <div style="display:flex;gap:14px;align-items:center">${amostra(co, c.id === 'letras' ? l.nome : '', true)}<div><h2 style="margin:0">${esc(nomeItem(c, l, co))}</h2><span class="muted">${esc(c.nome)}</span></div></div>
-    <div class="ajuste-grande"><button style="background:var(--zero-bg);color:var(--zero)" data-i="menos">−</button><span class="q" id="iq">${q}</span><button style="background:var(--ok-bg);color:var(--ok)" data-i="mais">+</button>
+    <div class="ajuste-grande"><button style="background:var(--zero-bg);color:var(--zero)" data-i="menos">−</button><span class="q" id="iq">${unidadeDe(c, l) === 'un' ? q : comUn(round2(q), c, l)}</span><button style="background:var(--ok-bg);color:var(--ok)" data-i="mais">+</button>
       <span class="tag ${situacao(q, min)}" style="margin-left:8px">${TXT_ST[situacao(q, min)]}</span></div>
     <p class="peq muted" style="margin:0">Peso de 1 peça: <b>${pesoPadrao(c, l) != null ? fmtN(pesoPadrao(c, l), 2) + ' g' : 'não informado'}</b>${S.custos[k] ? ` · Último custo de produção: <b>${fmtR(S.custos[k].v)}</b> (${fmtDia(diaLocal(S.custos[k].t))})` : ''}${(() => { const r = calcPreco(fichaDe(pidDoItem(c, l))); return r.preco > 0 ? ` · Preço: <b>${fmtR(r.preco)}</b>` : ''; })()}</p>
-    <label class="campo"><span>Mudar direto para</span><div class="linha-btns"><input type="number" min="0" id="iPara" style="width:100px" placeholder="${q}"><button class="btn mini prim" data-i="para">Aplicar</button></div></label>
+    ${unidadeDe(c, l) !== 'un' ? `<label class="campo"><span>✂️ Usei (sai do estoque)</span><div class="linha-btns" style="align-items:center"><input type="text" inputmode="decimal" id="iUsei" style="width:100px" placeholder="ex.: 2,5"><span class="peq muted">${esc(unidadeDe(c, l))}</span><button class="btn mini prim" data-i="usei">Tirar</button></div></label>` : ''}
+    <label class="campo"><span>Mudar direto para</span><div class="linha-btns" style="align-items:center"><input type="text" inputmode="decimal" id="iPara" style="width:100px" placeholder="${fmtIn(q)}">${unidadeDe(c, l) !== 'un' ? `<span class="peq muted">${esc(unidadeDe(c, l))}</span>` : ''}<button class="btn mini prim" data-i="para">Aplicar</button></div></label>
     <div class="campo"><span>Estoque mínimo (abaixo disso fica amarelo)</span>
       <label class="radio"><input type="radio" name="tmin" value="p" ${it.min == null ? 'checked' : ''}> Usar o padrão (${padrao})</label>
       <label class="radio"><input type="radio" name="tmin" value="o" ${it.min != null ? 'checked' : ''}> Próprio: <input type="number" min="0" id="iMin" style="width:80px" value="${it.min ?? padrao}"></label>
@@ -5065,9 +5075,14 @@ function abrirItem(k) {
     const a = b.dataset.i;
     if (a === 'fechar') { dlg.close(); return; }
     if (a === 'mais' || a === 'menos') { somar(k, a === 'mais' ? 1 : -1); abrirItem(k); return; }
+    if (a === 'usei') {
+      const v = round2(num($('#iUsei').value)); if (!(v > 0)) return toast('Digite quanto você usou.');
+      acao(`${nomeItem(c, l, co)} −${comUn(v, c, l)}`, () => mover(k, -v, 'saida', 'Usei ' + comUn(v, c, l)));
+      abrirItem(k); return;
+    }
     if (a === 'para') {
-      const v = parseInt($('#iPara').value, 10);
-      if (!(v >= 0)) return toast('Digite um número (0 ou mais).');
+      const v = unidadeDe(c, l) === 'un' ? parseInt($('#iPara').value, 10) : round2(num($('#iPara').value));
+      if (!(v >= 0) || $('#iPara').value.trim() === '') return toast('Digite um número (0 ou mais).');
       if (v !== q) acao(`${nomeItem(c, l, co)} → ${v}`, () => mover(k, v - q, 'ajuste', 'Mudado direto para ' + v));
       abrirItem(k); return;
     }
@@ -5314,4 +5329,4 @@ iniciarNuvem();
 </body>
 </html>
 
-<!-- placas numeradas, peça nova e versões de cor -->
+<!-- unidade na compra, usei em metros, sugestão de filamento -->

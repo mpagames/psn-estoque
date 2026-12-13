@@ -1735,6 +1735,7 @@ function vendaSalvar() {
     S.movs = S.movs.filter(m => m.venda !== id);          // ao editar, tira as baixas antigas e faz de novo
     dados.cliId = garantirCli(dados.cliente, { cidade: v.cidadeCli || '' });
     if (v.cotId) { const ct = (S.cotacoes || []).find(x => x.id === v.cotId); if (ct) Object.assign(ct, { etapa: 'fechada', venda: id, fim: hojeISO() }); }
+    for (const oid of v.encIds || []) { const o = (S.producao || []).find(x => x.id === oid); if (!o) continue; o.venda = id; const it = dados.itens.find(i => i.k === o.k); if (it && it.preco && !(num(o.cobrado) > 0)) o.cobrado = round2(it.preco * it.q); }
     calcular();
     for (const x of dados.itens) { const kl = kitDaChave(x.k), falta = kl ? round2(x.q - Math.max(0, Q[x.k] || 0)) : 0; if (falta > 0) movsMontar(kl, falta, { venda: id }); }
     const l = S.finLanc.find(x => x.id === id);
@@ -1751,7 +1752,8 @@ async function vendaExcluir(id) {
   dlg.close(); VD = null;
   if (!await confirmar('Excluir venda?', `<b>${esc(l.desc)}</b> — ${fmtR(l.valor)}.${n ? `<br>As <b>${n} peças</b> voltam para o estoque.` : ''} Dá para usar “Desfazer” logo em seguida.`, 'Excluir', true)) return;
   acao('excluir venda', () => { S.finLanc = S.finLanc.filter(x => x !== l); S.movs = S.movs.filter(m => m.venda !== id);
-    for (const ct of S.cotacoes || []) if (ct.venda === id) Object.assign(ct, { etapa: 'aberta', venda: null, fim: null }); });
+    for (const ct of S.cotacoes || []) if (ct.venda === id) Object.assign(ct, { etapa: 'aberta', venda: null, fim: null });
+    for (const o of S.producao || []) if (o.venda === id) delete o.venda; });
 }
 
 /* ---------- Colar pedido do WhatsApp (mensagem do catálogo) ---------- */
@@ -2445,10 +2447,10 @@ function cliFicha(id) {
     <h3 style="margin:14px 0 6px">Doações</h3>
     ${r.D.length ? `<table class="lista"><tbody>${r.D.map(g => `<tr><td class="peq">${fmtDia(g.data)}</td><td>${esc(g.itens.map(x => qtdTxt(x.k, x.q) + nomeIt(x.k)).join(', '))}</td><td style="text-align:right" class="peq">${g.valor ? '≈ ' + fmtR(g.valor) : ''}</td></tr>`).join('')}</tbody></table>
       <p class="peq muted">Valor das doações pelo preço de venda das peças (ou pelo custo, quando a peça não tem preço).</p>` : '<p class="peq muted">Nenhuma doação.</p>'}
-    ${r.ord.length ? `<h3 style="margin:14px 0 6px">🏭 Encomendas na produção</h3><table class="lista"><tbody>${r.ord.map(o => { const et = etapaOrdem(o), feitas = o.partes.filter(p => p.feito).length;
-      return `<tr><td class="peq">${fmtDia(diaLocal(o.criado))}</td><td>${esc(o.nome)}${o.q > 1 ? ' <b>×' + o.q + '</b>' : ''}${o.obs ? `<br><span class="peq muted">${esc(o.obs)}</span>` : ''}</td>
-        <td class="peq" style="white-space:nowrap">${o.fim ? '📦 pronta ' + fmtDia(diaLocal(o.fim)) : et === 'acabamento' ? '✂️ acabamento' : et === 'imprimindo' ? `🖨️ ${feitas} de ${o.partes.length} placas` : '🕒 na fila'}</td>
-        <td style="text-align:right"><button class="btn mini borda" data-pr="ordemCli" data-o="${o.id}" data-c="${c.id}" title="Trocar o cliente desta encomenda">✎ Cliente</button></td></tr>`; }).join('')}</tbody></table>` : ''}
+    ${r.ord.length ? `<h3 style="margin:14px 0 6px">🏭 Encomendas</h3>${prontasSemVenda(c.id).length > 1 ? `<p class="peq" style="margin:-2px 0 6px"><button class="btn mini prim" data-enc="finTodas" data-o="${prontasSemVenda(c.id)[0].id}">💰 Finalizar pedido com as ${prontasSemVenda(c.id).length} prontas</button></p>` : ''}<table class="lista enc-tab"><tbody>${r.ord.map(o => { const v = valoresOrdem(o), vd = vendaDaOrdem(o);
+      return `<tr><td class="peq">${fmtDia(diaLocal(o.criado))}</td><td><b>${esc(o.nome)}</b>${o.q > 1 ? ' ×' + o.q : ''}<br><span class="peq muted">${vd ? '✅ vendida ' + fmtDia(vd.data) : statusOrdemTxt(o)}</span></td>
+        <td class="peq" style="text-align:right;white-space:nowrap">${v.custo != null ? `<span class="muted">custo ${fmtR(v.custo)}</span><br>` : ''}${v.cobrado ? `<b>${fmtR(v.cobrado)}</b>` : v.sugerido != null ? `<span class="muted">sug. ${fmtR(v.sugerido)}</span>` : ''}${v.lucro != null && v.cobrado ? `<br><span class="st-txt-${situacaoMargem(v.margem).st}">lucro ${fmtR(v.lucro)}</span>` : ''}</td>
+        <td style="text-align:right"><button class="btn mini ${vd || !o.fim ? 'borda' : 'prim'}" data-enc="abrir" data-o="${o.id}" data-c="${c.id}">${vd || !o.fim ? 'Abrir ›' : '💰 Abrir ›'}</button></td></tr>`; }).join('')}</tbody></table>` : ''}
     ${r.cot.length ? `<h3 style="margin:14px 0 6px">Cotações</h3><table class="lista"><tbody>${r.cot.map(x => `<tr><td class="peq">${fmtDia(x.data)}</td><td>${esc(x.desc || '')}</td><td class="peq">${{ aberta: '💬 em aberto', fechada: '✅ fechou', perdida: '✕ não fechou' }[x.etapa] || ''}</td></tr>`).join('')}</tbody></table>` : ''}
     </div>
     <div class="dlg-pe"><button class="btn perigo" data-cli="cliExcluir" data-c="${c.id}" style="margin-right:auto">Excluir cliente</button><button class="btn prim" data-r="1">Fechar</button></div>`);
@@ -4248,6 +4250,90 @@ document.addEventListener('change', e => {
   acao('preço do kit ' + l.nome, () => { l.preco = v; });
 });
 
+/* =====================================================================
+   ENCOMENDA (ordem de produção de um cliente): custo, sugerido, cobrado, lucro e “Finalizar pedido” (vira venda)
+   ===================================================================== */
+function valoresOrdem(o) {
+  const P = S.param, q = Math.max(1, num(o.q) || 1);
+  let cu = null, sug = null;
+  const imp = o.imp && (S.impressoes || []).find(i => i.id === o.imp), li = imp && (imp.linhas || []).find(x => x.k === o.k);
+  if (li && li.custo != null) cu = li.custo;
+  const a = o.k && acharPorChave(o.k);
+  if (a) { const fi = fichaDe(pidDoItem(a.c, a.l)), r = calcPreco(fi);
+    if (cu == null) cu = custoPecaK(o.k);
+    if (r.preco > 0 && fichaPreenchida(fi) || num(fi.manual) > 0) sug = r.preco; }
+  if (cu == null || sug == null) {   // peça nova ainda sem cadastro: estima pelas placas
+    const g = o.partes.reduce((s, p) => s + num(p.g), 0) / q, h = o.partes.reduce((s, p) => s + num(p.min), 0) / q / 60;
+    if (g > 0 || h > 0) { const r = calcPreco({ tipo: 'peca', g, h, acab: o.acab ?? null, outros: null, emb: true });
+      if (cu == null) cu = r.base; if (sug == null) sug = r.arredondado; }
+  }
+  const custo = cu != null ? round2(cu * q) : null, sugerido = sug != null ? round2(sug * q) : null;
+  const cobrado = num(o.cobrado) > 0 ? num(o.cobrado) : null;
+  const ref = cobrado || sugerido;
+  const lucro = ref > 0 && custo != null ? round2(ref - custo - ref * (P.taxa + P.despesas)) : null;
+  return { q, custo, sugerido, cobrado, lucro, margem: lucro != null && ref > 0 ? lucro / ref : null, estimado: !cobrado };
+}
+const vendaDaOrdem = o => o.venda ? S.finLanc.find(v => v.id === o.venda) : (o.k && o.cliId ? S.finLanc.find(v => v.venda && v.cliId === o.cliId && (v.itens || []).some(i => i.k === o.k) && v.data >= diaLocal(o.criado)) : null);
+const statusOrdemTxt = o => { const et = etapaOrdem(o), feitas = o.partes.filter(p => p.feito).length;
+  return o.fim ? '📦 pronta ' + fmtDia(diaLocal(o.fim)) : et === 'acabamento' ? '✂️ acabamento' : et === 'imprimindo' ? `🖨️ ${feitas} de ${o.partes.length} placas` : '🕒 na fila'; };
+const prontasSemVenda = cliId => (S.producao || []).filter(o => o.cliId === cliId && o.fim && o.k && !vendaDaOrdem(o));
+
+function encAbrir(oid, volta) {
+  const o = (S.producao || []).find(x => x.id === oid); if (!o) return;
+  calcular();
+  const v = valoresOrdem(o), vd = vendaDaOrdem(o), sm = situacaoMargem(v.margem), outras = o.cliId ? prontasSemVenda(o.cliId).filter(x => x !== o) : [];
+  abrirDialogo(`<div class="dlg-corpo"><h2>🏭 ${esc(o.nome)}${o.q > 1 ? ' <span class="muted">×' + o.q + '</span>' : ''}</h2>
+    <p class="peq muted" style="margin-top:-6px">Para <b>${esc(o.cli || 'sem cliente')}</b> · pedido em ${fmtDia(diaLocal(o.criado))} · ${statusOrdemTxt(o)}${o.obs ? '<br>' + esc(o.obs) : ''}</p>
+    <div class="kit-num">
+      <div><span class="peq muted">Custo para você</span><b>${v.custo != null ? fmtR(v.custo) : '—'}</b>${v.q > 1 && v.custo != null ? `<span class="peq muted">${fmtR(v.custo / v.q)} cada</span>` : ''}</div>
+      <div><span class="peq muted">Sugerido</span><b>${v.sugerido != null ? fmtR(v.sugerido) : '—'}</b></div>
+      <div><span class="peq muted">Cobrado</span><input type="text" inputmode="decimal" data-enccob="${o.id}" value="${v.cobrado ? fmtIn(v.cobrado) : ''}" placeholder="${v.sugerido ? fmtIn(v.sugerido) : 'R$'}"></div>
+      <div><span class="peq muted">Lucro${v.estimado ? ' (pelo sugerido)' : ''}</span><b class="st-txt-${sm.st}" data-enclucro>${v.lucro != null ? fmtR(v.lucro) : '—'}</b><span class="peq muted" data-encmarg>${v.margem != null ? pct(v.margem) + ' · ' + sm.txt : ''}</span></div>
+    </div>
+    ${v.custo == null ? '<p class="peq muted">O custo aparece quando a peça tiver gramas e tempo no cadastro, ou quando for finalizada na produção.</p>' : ''}
+    ${vd ? `<div class="aviso verde peq" style="margin-top:6px"><div>✅ <b>Pedido finalizado</b>: venda de ${fmtDia(vd.data)} · ${fmtR(vd.valor)}${vd.entrega ? (vd.entregue ? ' · entregue ' + fmtDia(vd.entregue) : ' · entrega ' + fmtDia(vd.entrega)) : ''}</div></div>`
+      : !o.fim ? `<div class="aviso amarelo peq" style="margin-top:6px"><div>A peça ainda está na produção. Quando ela ficar pronta, toque em <b>💰 Finalizar pedido</b> para registrar a venda.</div></div>` : ''}
+    </div>
+    <div class="dlg-pe" style="flex-wrap:wrap"><button class="btn borda" data-enc="cli" data-o="${o.id}" style="margin-right:auto">✎ Cliente</button>
+      ${vd ? `<button class="btn borda" data-enc="verVenda" data-id="${vd.id}">Ver venda</button>`
+        : `${outras.length ? `<button class="btn borda" data-enc="finTodas" data-o="${o.id}" title="Uma venda só com esta e as outras encomendas prontas deste cliente">💰 Finalizar junto com mais ${outras.length}</button>` : ''}<button class="btn prim" data-enc="fin" data-o="${o.id}">💰 Finalizar pedido</button>`}
+      <button class="btn borda" data-enc="voltar" data-c="${esc(volta || o.cliId || '')}">${volta ? '‹ Voltar' : 'Fechar'}</button></div>`);
+  dlg.onclick = null; dlg.oninput = null; dlg.onchange = null;
+}
+function encFinalizar(ordens) {
+  const o0 = ordens[0], itens = [];
+  let total = 0;
+  for (const o of ordens) { const v = valoresOrdem(o), pr = v.cobrado || v.sugerido || 0; total += pr;
+    itens.push({ k: o.k, q: v.q, preco: pr ? fmtIn(round2(pr / v.q)) : '' }); }
+  const naoProntas = ordens.filter(o => !o.fim);
+  vendaAbrir(null, false, { cliente: o0.cli || '', itens, valor: total ? fmtIn(round2(total)) : '', encIds: ordens.map(o => o.id),
+    aviso: naoProntas.length ? 'Atenção: ' + naoProntas.map(o => o.nome).join(', ') + ' ainda não saiu da produção. Ao salvar, o estoque dessa peça fica negativo até você finalizar a ordem.' : '' });
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-enc]'); if (!b) return;
+  const o = (S.producao || []).find(x => x.id === b.dataset.o), a = b.dataset.enc;
+  if (a === 'abrir' && o) encAbrir(o.id, b.dataset.c);
+  else if (a === 'voltar') { if (b.dataset.c && cliPorId(b.dataset.c)) cliFicha(b.dataset.c); else dlg.close(); }
+  else if (a === 'cli' && o) ordemEditar(o).then(() => encAbrir(o.id));
+  else if (a === 'verVenda') { dlg.close(); vendaAbrir(b.dataset.id); }
+  else if (a === 'fin' && o) { if (!o.k) { alerta('Ainda não dá', 'Esta peça nova entra no cadastro quando você finalizar a ordem na Produção. Depois disso dá para finalizar o pedido.'); return; } dlg.close(); encFinalizar([o]); }
+  else if (a === 'finTodas' && o) { dlg.close(); encFinalizar([o].concat(prontasSemVenda(o.cliId).filter(x => x !== o))); }
+});
+document.addEventListener('input', e => {
+  const t = e.target; if (!t.dataset.enccob) return;
+  const o = (S.producao || []).find(x => x.id === t.dataset.enccob); if (!o) return;
+  const v = valoresOrdem(Object.assign({}, o, { cobrado: num(t.value) || null })), sm = situacaoMargem(v.margem);
+  const l = dlg.querySelector('[data-enclucro]'), m = dlg.querySelector('[data-encmarg]');
+  if (l) { l.textContent = v.lucro != null ? fmtR(v.lucro) : '—'; l.className = 'st-txt-' + sm.st; }
+  if (m) m.textContent = v.margem != null ? pct(v.margem) + ' · ' + sm.txt : '';
+});
+document.addEventListener('change', e => {
+  const t = e.target; if (!t.dataset.enccob) return;
+  const o = (S.producao || []).find(x => x.id === t.dataset.enccob); if (!o) return;
+  const v = num(t.value) > 0 ? round2(num(t.value)) : null;
+  if (v !== (o.cobrado ?? null)) acao('valor cobrado de ' + o.nome, () => { if (v) o.cobrado = v; else delete o.cobrado; });
+});
+
 /* ---------- TELA PREÇOS ---------- */
 /* =====================================================================
    ORÇAMENTO RÁPIDO — "vale a pena imprimir essa peça?"
@@ -5553,4 +5639,4 @@ iniciarNuvem();
 </body>
 </html>
 
-<!-- kits: receita, montar, desmontar, venda e doação -->
+<!-- encomendas: custo, sugerido, cobrado e finalizar pedido -->

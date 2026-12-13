@@ -2335,7 +2335,8 @@ function resumoCli(c) {
   const V = vendasDoCli(c), D = doacoesDoCli(c);
   return { V, D, total: round2(V.reduce((s, l) => s + l.valor, 0)), ult: V[0] ? V[0].data : '',
     pecasDoadas: D.reduce((s, g) => s + g.pecas, 0), valorDoado: round2(D.reduce((s, g) => s + g.valor, 0)),
-    cot: (S.cotacoes || []).filter(x => x.cli === c.id) };
+    cot: (S.cotacoes || []).filter(x => x.cli === c.id),
+    ord: (S.producao || []).filter(o => o.cliId ? o.cliId === c.id : o.cli && semAc(o.cli) === semAc(c.nome)).sort((a, b) => (b.criado || '').localeCompare(a.criado || '')) };
 }
 const zapLink = tel => { let d = String(tel || '').replace(/\D/g, ''); if (!d) return ''; if (d.length <= 11) d = '55' + d; return 'https://wa.me/' + d; };
 const btnZap = (tel, txt = '💬 WhatsApp') => tel ? `<a class="btn mini borda" href="${zapLink(tel)}" target="_blank" rel="noopener">${txt}</a>` : '';
@@ -2422,6 +2423,9 @@ function cliFicha(id) {
     <h3 style="margin:14px 0 6px">Doações</h3>
     ${r.D.length ? `<table class="lista"><tbody>${r.D.map(g => `<tr><td class="peq">${fmtDia(g.data)}</td><td>${esc(g.itens.map(x => qtdTxt(x.k, x.q) + nomeIt(x.k)).join(', '))}</td><td style="text-align:right" class="peq">${g.valor ? '≈ ' + fmtR(g.valor) : ''}</td></tr>`).join('')}</tbody></table>
       <p class="peq muted">Valor das doações pelo preço de venda das peças (ou pelo custo, quando a peça não tem preço).</p>` : '<p class="peq muted">Nenhuma doação.</p>'}
+    ${r.ord.length ? `<h3 style="margin:14px 0 6px">🏭 Encomendas na produção</h3><table class="lista"><tbody>${r.ord.map(o => { const et = etapaOrdem(o), feitas = o.partes.filter(p => p.feito).length;
+      return `<tr><td class="peq">${fmtDia(diaLocal(o.criado))}</td><td>${esc(o.nome)}${o.q > 1 ? ' <b>×' + o.q + '</b>' : ''}${o.obs ? `<br><span class="peq muted">${esc(o.obs)}</span>` : ''}</td>
+        <td class="peq" style="white-space:nowrap">${o.fim ? '📦 pronta ' + fmtDia(diaLocal(o.fim)) : et === 'acabamento' ? '✂️ acabamento' : et === 'imprimindo' ? `🖨️ ${feitas} de ${o.partes.length} placas` : '🕒 na fila'}</td></tr>`; }).join('')}</tbody></table>` : ''}
     ${r.cot.length ? `<h3 style="margin:14px 0 6px">Cotações</h3><table class="lista"><tbody>${r.cot.map(x => `<tr><td class="peq">${fmtDia(x.data)}</td><td>${esc(x.desc || '')}</td><td class="peq">${{ aberta: '💬 em aberto', fechada: '✅ fechou', perdida: '✕ não fechou' }[x.etapa] || ''}</td></tr>`).join('')}</tbody></table>` : ''}
     </div>
     <div class="dlg-pe"><button class="btn perigo" data-cli="cliExcluir" data-c="${c.id}" style="margin-right:auto">Excluir cliente</button><button class="btn prim" data-r="1">Fechar</button></div>`);
@@ -2737,6 +2741,7 @@ async function novaOrdem(pre) {
     const ncol = soUnica(c, null) ? (c.colunas[0] || {}).id : v.ncol;
     const partes = partesDoItem(c, { partes: pl }, null, q);
     acao('ordem de produção: ' + nome, () => {
+      if (base.cli) base.cliId = garantirCli(base.cli);
       S.producao.push(Object.assign(base, { k: null, nova: { cat: c.id, col: ncol || '', nome }, nome: nomeOrdemCores(nome, partes), partes }));
     });
     return toast('Ordem aberta. Ao finalizar, a peça entra no cadastro.', true);
@@ -2755,6 +2760,7 @@ async function novaOrdem(pre) {
   }
   acao('ordem de produção: ' + l.nome, () => {
     if (versao) { c.linhas.splice(c.linhas.indexOf(l) + 1, 0, versao); somarPartes(versao); l = versao; const k = chave(c.id, l.id, co.id); S.itens[k] = Object.assign(S.itens[k] || {}, { ativo: true }); }
+    if (base.cli) base.cliId = garantirCli(base.cli);
     S.producao.push(Object.assign(base, { k: chave(c.id, l.id, co.id), nome: nomeItem(c, l, co), partes: partesDoItem(c, l, co, q) }));
   });
   toast(versao ? 'Ordem aberta. ' + nomeItem(c, l, co) + ' agora tem item próprio no estoque.' : 'Ordem aberta. Marque cada placa quando imprimir.', true);
@@ -2843,7 +2849,7 @@ async function ordemEditar(o) {
     <label class="campo">Para quem? <span class="muted peq">(opcional)</span><input name="cli" list="dlClientes" value="${esc(o.cli || '')}">${dlClientes()}</label>
     <label class="campo">Observação<input name="obs" type="text" value="${esc(o.obs || '')}"></label>`);
   if (!v) return;
-  acao('editar ordem ' + o.nome, () => { o.cli = v.cli.trim(); o.obs = v.obs.trim();
+  acao('editar ordem ' + o.nome, () => { o.cli = v.cli.trim(); o.obs = v.obs.trim(); if (o.cli) o.cliId = garantirCli(o.cli); else delete o.cliId;
     if (o.nova && !o.k && (v.nnome || '').trim()) { o.nova.nome = v.nnome.trim(); o.nome = nomeOrdemCores(o.nova.nome, o.partes); } });
 }
 async function ordemExcluir(o) {
@@ -3077,6 +3083,11 @@ function normalizar(st) {
   st.carreteis = st.carreteis || {};
   st.cotacoes = st.cotacoes || [];
   st.producao = st.producao || [];
+  for (const o of st.producao) if (o.cli && !o.cliId) {   // liga as ordens antigas ao cadastro de clientes (cria o cliente se ainda não existe)
+    st.clientes = st.clientes || []; let c = st.clientes.find(x => semAc(x.nome) === semAc(o.cli));
+    if (!c) { c = { id: 'cl' + uid(), nome: o.cli.trim(), tel: '', cidade: '', uf: '', end: '', bairro: '', cep: '', aniv: '', obs: '', criado: diaLocal(o.criado || new Date().toISOString()) }; st.clientes.push(c); }
+    o.cliId = c.id;
+  }
   st.cfgCli = st.cfgCli || { dias: 3 };
   for (const c of st.categorias || []) if (Array.isArray(c.colunas) && !c.colunas.length) c.colunas.push({ id: 'c' + uid(), nome: 'Única', base: '', letra: '', hex1: '#E4D9F2', hex2: '' });   // O que imprimir: k -> 'urgente' | 'depois' | 'nao'
   st.custos = st.custos || {};
@@ -5330,4 +5341,4 @@ iniciarNuvem();
 </body>
 </html>
 
-<!-- colunas da produção do mesmo tamanho -->
+<!-- encomendas da produção na ficha do cliente -->

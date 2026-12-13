@@ -2369,7 +2369,7 @@ function doacoesDoCli(c) {
   for (const m of S.movs) {
     if (m.tipo !== 'doacao' || cliDaDoacao(m) !== c) continue;
     const id = m.doacao || m.id, g = G[id] || (G[id] = { id, data: diaLocal(m.t), obs: String(m.obs || '').split(' · ').slice(1).join(' · '), itens: [], pecas: 0, valor: 0, semValor: 0 });
-    const q = -m.d, p = precoVendaK(m.k) ?? custoPecaK(m.k);
+    const q = -m.d, p = custoPecaK(m.k);   // doação vale o que a peça custou para você
     g.itens.push({ k: m.k, q }); g.pecas += emUnidade(m.k) ? q : 1;
     if (p == null) g.semValor += q; else g.valor += p * q;
   }
@@ -2460,13 +2460,13 @@ function cliFicha(id) {
       <button class="btn mini borda" data-cli="cliEditar" data-c="${c.id}">✎ Editar dados</button></div>
     <div class="numeros" style="margin-top:12px">
       <div class="numero ok"><span class="muted peq">Comprou</span><b>${fmtR(r.total)}</b><span class="peq muted">${plural(r.V.length, 'compra', 'compras')}</span></div>
-      <div class="numero"><span class="muted peq">Doado</span><b>${plural(r.pecasDoadas, 'peça', 'peças')}</b><span class="peq muted">${r.valorDoado ? '≈ ' + fmtR(r.valorDoado) : ''}</span></div></div>
+      <div class="numero"><span class="muted peq">Doado</span><b>${plural(r.pecasDoadas, 'peça', 'peças')}</b><span class="peq muted">${r.valorDoado ? 'custo ' + fmtR(r.valorDoado) : ''}</span></div></div>
     <div class="linha-btns" style="margin-top:10px"><button class="btn mini prim" data-cli="vendaCli" data-c="${c.id}">+ Venda</button><button class="btn mini borda" data-cli="doaCli" data-c="${c.id}">🎁 Doação</button><button class="btn mini borda" data-cli="cotCli" data-c="${c.id}">💬 Cotação</button></div>
     <h3 style="margin:14px 0 6px">Compras</h3>
     ${r.V.length ? `<table class="lista"><tbody>${r.V.map(l => `<tr><td class="peq">${fmtDia(l.data)}</td><td>${esc(resumoVenda(l))}${l.entrega ? `<br><span class="peq ${l.entregue ? 'muted' : 'neg'}">${l.entregue ? 'entregue ' + fmtDia(l.entregue) : prazoTxt(l.entrega).t}</span>` : ''}</td><td style="text-align:right">${fmtR(l.valor)}</td></tr>`).join('')}</tbody></table>` : '<p class="peq muted">Nenhuma compra ainda.</p>'}
     <h3 style="margin:14px 0 6px">Doações</h3>
-    ${r.D.length ? `<table class="lista"><tbody>${r.D.map(g => `<tr><td class="peq">${fmtDia(g.data)}</td><td>${esc(g.itens.map(x => qtdTxt(x.k, x.q) + nomeIt(x.k)).join(', '))}</td><td style="text-align:right" class="peq">${g.valor ? '≈ ' + fmtR(g.valor) : ''}</td></tr>`).join('')}</tbody></table>
-      <p class="peq muted">Valor das doações pelo preço de venda das peças (ou pelo custo, quando a peça não tem preço).</p>` : '<p class="peq muted">Nenhuma doação.</p>'}
+    ${r.D.length ? `<table class="lista"><tbody>${r.D.map(g => `<tr><td class="peq">${fmtDia(g.data)}</td><td>${esc(g.itens.map(x => qtdTxt(x.k, x.q) + nomeIt(x.k)).join(', '))}</td><td style="text-align:right;white-space:nowrap" class="peq">${g.valor ? 'custo ' + fmtR(g.valor) : ''}</td></tr>`).join('')}</tbody></table>
+      <p class="peq muted">Valor das doações pelo <b>custo</b> das peças (o que custou para você), igual ao financeiro.</p>` : '<p class="peq muted">Nenhuma doação.</p>'}
     ${r.ord.length ? `<h3 style="margin:14px 0 6px">🏭 Encomendas</h3>${prontasSemVenda(c.id).length > 1 ? `<p class="peq" style="margin:-2px 0 6px"><button class="btn mini prim" data-enc="finTodas" data-o="${prontasSemVenda(c.id)[0].id}">💰 Finalizar pedido com as ${prontasSemVenda(c.id).length} prontas</button></p>` : ''}<table class="lista enc-tab"><tbody>${r.ord.map(o => { const v = valoresOrdem(o), vd = vendaDaOrdem(o);
       return `<tr><td class="peq">${fmtDia(diaLocal(o.criado))}</td><td><b>${esc(o.nome)}</b>${o.q > 1 ? ' ×' + o.q : ''}<br><span class="peq muted">${vd ? '✅ vendida ' + fmtDia(vd.data) : doacaoDaOrdem(o) ? '🎁 doada ' + fmtDia(diaLocal(doacaoDaOrdem(o).t)) : statusOrdemTxt(o)}</span></td>
         <td class="peq" style="text-align:right;white-space:nowrap">${v.custo != null ? `<span class="muted">custo ${fmtR(v.custo)}</span><br>` : ''}${v.cobrado ? `<b>${fmtR(v.cobrado)}</b>` : v.sugerido != null ? `<span class="muted">sug. ${fmtR(v.sugerido)}</span>` : ''}${v.lucro != null && v.cobrado ? `<br><span class="st-txt-${situacaoMargem(v.margem).st}">lucro ${fmtR(v.lucro)}</span>` : ''}</td>
@@ -5671,4 +5671,4 @@ iniciarNuvem();
 </body>
 </html>
 
-<!-- peça doada dentro da venda + custo na venda -->
+<!-- doação do cliente pelo custo -->

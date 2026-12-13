@@ -304,6 +304,18 @@ h2.prod-etapa .badge{background:var(--roxo);color:#fff;border-radius:999px;paddi
 .gi-sub{background:#faf7fd;border-radius:10px;padding:8px;margin-top:6px}.gi-subl{align-items:end;margin-bottom:4px}.gi-desc{flex:2;min-width:180px}.gi-cat{flex:1;min-width:120px}.gi-val{width:100px}
 .gi-formas{display:flex;flex-wrap:wrap;gap:6px}.gi-forma{cursor:pointer;display:inline-flex;gap:5px;align-items:center}.gi-forma input{width:auto;margin:0}
 .gi-forma.ativo{background:var(--roxo);color:#fff}
+
+/* kits */
+.kit-card h2{font-size:18px}
+.kit-estq{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--lilas-bg, #F3EEFA);border-radius:10px;padding:8px 12px;margin:10px 0}
+.kit-estq b{font-size:22px}
+.kit-sec{font-size:13px;color:var(--roxo);margin:10px 0 4px}
+.kit-tab{width:100%;border-collapse:collapse;font-size:13px}.kit-tab td,.kit-tab th{padding:5px 4px;border-bottom:1px solid #EFE8F7}.kit-tab th{font-weight:500;color:var(--muted, #7a6e8f);text-align:left}
+.kit-tab .neg{color:var(--zero)}
+.kit-num{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin:12px 0}
+.kit-num>div{background:#F6F2FB;border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:2px}
+.kit-num b{font-size:17px}.kit-num input{width:100%;max-width:120px;font-size:16px;font-weight:600}
+.st-txt-ok{color:var(--ok)}.st-txt-baixo{color:#B7791F}.st-txt-zero{color:var(--zero)}
 </style>
 </head>
 <body>
@@ -918,7 +930,7 @@ function somar(k, d) {
 /* As abas ficam agrupadas em seções; cada seção tem as suas partes logo embaixo */
 const SECOES_APP = [
   { id: 'resumo', nome: 'Resumo da empresa', vistas: [['painel', 'Resumo']] },
-  { id: 'estoque', nome: 'Estoque', vistas: [['estoque', 'Estoque'], ['contagem', 'Contagem'], ['cadastros', 'Cadastros']] },
+  { id: 'estoque', nome: 'Estoque', vistas: [['estoque', 'Estoque'], ['kits', '🎁 Kits'], ['contagem', 'Contagem'], ['cadastros', 'Cadastros']] },
   { id: 'impressoes', nome: 'Impressões', vistas: [['producao', '🏭 Produção'], ['impressao', 'Registrar impressão'], ['perdas', 'Perdas'], ['filamentos', 'Filamentos']] },
   { id: 'clientes', nome: 'Clientes', vistas: [['pedidos', 'Pedidos'], ['clientes', 'Clientes']] },
   { id: 'financeiro', nome: 'Financeiro', vistas: [['fin:resumo', 'Resumo do mês'], ['fin:lanc', 'Entradas e saídas'], ['fin:contas', 'Contas a pagar'], ['fin:fixas', 'Contas fixas'], ['fin:compras', 'Lista de compras'], ['precos', 'Preços'], ['orcamento', 'Orçamento']] },
@@ -952,7 +964,7 @@ function render() {
   const u = pilhaDesfazer[pilhaDesfazer.length - 1];
   bd.disabled = !u;
   bd.querySelector('.desc').textContent = u ? 'Desfazer: ' + u.desc : 'Desfazer';
-  const f = { painel: telaPainel, estoque: telaEstoque, imprimir: telaImprimir, contagem: telaContagem, cadastros: telaCadastros, backup: telaBackup, impressao: telaImpressao, perdas: telaPerdas, movimentos: telaMovimentos, filamentos: telaFilamentos, precos: telaPrecos, orcamento: telaOrcamento, financeiro: telaFinanceiro, pedidos: telaPedidos, clientes: telaClientes, producao: telaProducao }[UI.vista] || telaPainel;
+  const f = { painel: telaPainel, estoque: telaEstoque, imprimir: telaImprimir, contagem: telaContagem, cadastros: telaCadastros, backup: telaBackup, impressao: telaImpressao, perdas: telaPerdas, movimentos: telaMovimentos, filamentos: telaFilamentos, precos: telaPrecos, orcamento: telaOrcamento, financeiro: telaFinanceiro, pedidos: telaPedidos, clientes: telaClientes, producao: telaProducao, kits: telaKits }[UI.vista] || telaPainel;
   const app = $('#app');
   const foco = document.activeElement && document.activeElement.id;
   // guarda onde cada grade estava rolada para o lado (para não voltar ao começo depois de mexer no estoque)
@@ -1021,6 +1033,7 @@ const contasUrgentes = () => contasAbertas().filter(l => diasAte(l.data) <= 3);
    Não entram no lucro nem no caixa: o material já foi lançado como gasto quando você comprou. */
 function custoPecaK(k) {
   const a = acharPorChave(k); if (!a) return null;
+  if (a.c.id === 'kits') return kitInfo(a.l).custo || null;
   const fi = fichaDe(pidDoItem(a.c, a.l));
   if (fichaPreenchida(fi)) return calcPreco(fi).base;
   return S.custos[k] ? S.custos[k].v : null;
@@ -1574,7 +1587,8 @@ function vendaRender() {
   };
   const linhaItem = (x, i) => { const a = acharPorChave(x.k); if (!a) return '';
     const fica = (Q[x.k] || 0) + qtdOriginal(x.k) - qtdNaVenda(x.k);
-    return `<div class="vd-item">${amostra(a.co, a.c.id === 'letras' ? a.l.nome : '')}<div class="vd-nome"><b>${esc(nomeItem(a.c, a.l, a.co))}</b><br><span class="peq ${fica < 0 ? 'neg' : 'muted'}">${esc(a.c.nome)} · no estoque fica ${fica}${fica < 0 ? ' (vai para O que imprimir)' : ''}</span>${trocaCor(x, i, a)}</div>
+    const kitTxt = a.c.id === 'kits' ? `<span class="peq ${fica < 0 ? '' : 'muted'}">tem ${fmtN((Q[x.k] || 0) + qtdOriginal(x.k), 2)} montado(s)${fica < 0 ? ` · <b>monta ${fmtN(-fica, 2)} na hora</b> ao salvar (as peças saem do estoque)` : ''}</span><br><button type="button" class="btn mini borda" data-vd="abrirKit" data-i="${i}" style="margin-top:4px" title="Troca o kit pelas peças dele, para tirar ou mudar alguma só desta vez">🔧 Desta vez diferente: separar em peças</button>` : '';
+    return `<div class="vd-item">${amostra(a.co, a.c.id === 'letras' ? a.l.nome : '')}<div class="vd-nome"><b>${esc(nomeItem(a.c, a.l, a.co))}</b><br>${kitTxt || `<span class="peq ${fica < 0 ? 'neg' : 'muted'}">${esc(a.c.nome)} · no estoque fica ${fica}${fica < 0 ? ' (vai para O que imprimir)' : ''}</span>`}${trocaCor(x, i, a)}</div>
       ${emUnidade(x.k) ? `<div class="qtd-mini"><button type="button" data-vd="menos" data-i="${i}">−</button><b>${x.q}</b><button type="button" data-vd="mais" data-i="${i}">+</button></div>`
         : `<label class="peq" style="white-space:nowrap"><input type="text" inputmode="decimal" data-vdq="${i}" value="${fmtIn(x.q)}" style="width:64px;text-align:center"> ${esc(unidadeDe(a.c, a.l))}</label>`}
       ${VD.doacao || !emUnidade(x.k) ? '' : `<input type="text" inputmode="decimal" data-vdp="${i}" value="${esc(x.preco ?? '')}" placeholder="R$ un." title="Preço de 1 (opcional)" style="width:76px">`}
@@ -1583,6 +1597,7 @@ function vendaRender() {
     <p class="peq muted" style="margin-top:-6px">Para peças que você deu de presente ou doou. Elas saem do estoque, mas não entram como venda no financeiro.</p>
     <div class="linha-btns"><label class="campo"><span>Data</span><input type="date" data-vf="data" value="${esc(VD.data)}"></label>
       <label class="campo" style="flex:1"><span>Para quem (opcional)</span><input type="text" data-vf="cliente" list="dlClientes" value="${esc(VD.cliente)}" placeholder="ex.: bazar da igreja"></label></div>${dlClientes()}
+    ${VD.avisos.length ? `<div class="aviso amarelo peq" style="margin:8px 0">${VD.avisos.map(esc).join('<br>')}</div>` : ''}
     <h3 style="margin:14px 0 6px">Peças doadas</h3>
     ${VD.itens.length ? VD.itens.map(linhaItem).join('') : '<p class="peq muted">Nenhuma peça ainda. Escolha abaixo.</p>'}
     <div class="vd-add">
@@ -1666,6 +1681,9 @@ async function vendaClique(e) {
   if (a === 'mais') VD.itens[i].q++;
   else if (a === 'menos') { VD.itens[i].q--; if (VD.itens[i].q < 1) VD.itens.splice(i, 1); }
   else if (a === 'tirar') VD.itens.splice(i, 1);
+  else if (a === 'abrirKit') { const x = VD.itens[i], l = x && kitDaChave(x.k); if (!l) return;
+    VD.itens.splice(i, 1); for (const r of receitaKit(l)) vendaAdd(r.k, round2(num(r.q) * x.q));
+    VD.avisos = [`O ${l.nome} virou peças: tire (✕) ou mude o que for diferente desta vez. A receita do kit não muda.`].concat(VD.doacao ? [] : VD.avisos.filter(t => !/virou peças/.test(t))); }
   else if (a === 'addAv') VD.avulsos.push({ desc: '', valor: '' });
   else if (a === 'tirarAv') VD.avulsos.splice(i, 1);
   else if (a === 'colar') VD.colar = !VD.colar;
@@ -1693,6 +1711,8 @@ function vendaSalvar() {
     const antigos = velha ? movsDoacao(velha) : [];
     acao((velha ? 'editar doação de ' : 'doação de ') + plural(n, 'peça', 'peças'), () => {
       if (antigos.length) S.movs = S.movs.filter(x => !antigos.includes(x));   // troca a doação antiga pela nova (mesmo número)
+      S.movs = S.movs.filter(x => x.kitDe !== id); calcular();
+      for (const x of itens) { const kl = kitDaChave(x.k), falta = kl ? round2(x.q - Math.max(0, Q[x.k] || 0)) : 0; if (falta > 0) movsMontar(kl, falta, { kitDe: id }); }
       const cliId = garantirCli(para);
       for (const x of itens) S.movs.push(Object.assign({ id: uid(), t, k: x.k, d: -x.q, tipo: 'doacao', obs, doacao: id }, cliId ? { cliId } : {}));
     });
@@ -1715,6 +1735,8 @@ function vendaSalvar() {
     S.movs = S.movs.filter(m => m.venda !== id);          // ao editar, tira as baixas antigas e faz de novo
     dados.cliId = garantirCli(dados.cliente, { cidade: v.cidadeCli || '' });
     if (v.cotId) { const ct = (S.cotacoes || []).find(x => x.id === v.cotId); if (ct) Object.assign(ct, { etapa: 'fechada', venda: id, fim: hojeISO() }); }
+    calcular();
+    for (const x of dados.itens) { const kl = kitDaChave(x.k), falta = kl ? round2(x.q - Math.max(0, Q[x.k] || 0)) : 0; if (falta > 0) movsMontar(kl, falta, { venda: id }); }
     const l = S.finLanc.find(x => x.id === id);
     if (l) Object.assign(l, dados); else S.finLanc.push(Object.assign({ id }, dados));
     for (const x of dados.itens) S.movs.push({ id: uid(), t, k: x.k, d: -x.q, tipo: 'saida', obs: 'Venda' + (dados.cliente ? ' — ' + dados.cliente : ''), venda: id });
@@ -2038,7 +2060,7 @@ function telaPainel(itens) {
   }
   return h;
 }
-const rotuloTipo = t => ({ inicial: 'estoque inicial', ajuste: 'ajuste', contagem: 'contagem', entrada: 'entrada', saida: 'venda', perda: 'perda', producao: 'impressão', importacao: 'importação', doacao: 'doação' }[t] || t);
+const rotuloTipo = t => ({ inicial: 'estoque inicial', ajuste: 'ajuste', contagem: 'contagem', entrada: 'entrada', saida: 'venda', perda: 'perda', producao: 'impressão', importacao: 'importação', doacao: 'doação', kit: 'kit' }[t] || t);
 
 /* ---------- ESTOQUE (grade) ---------- */
 function coresDisponiveis() {
@@ -2129,7 +2151,7 @@ const planoDe = k => (S.planoImp || {})[k] || '';
 const PLANOS = [['urgente', '🔥 Urgente', '🔥 Urgente'], ['depois', '⏳ Imprimir depois', '⏳ Depois'], ['nao', '🚫 Não vou imprimir', '🚫 Não vou']];
 const abaixo = i => i.st === 'zero' || i.st === 'baixo';
 function paraImprimir(itens, tipo = 'agora') {   // 'agora' = urgente + sem marcação (urgente primeiro)
-  let l = itens.filter(i => abaixo(i) && !comprado(i.c, i.l));
+  let l = itens.filter(i => abaixo(i) && !comprado(i.c, i.l) && i.c.id !== 'kits');
   l = tipo === 'agora' ? l.filter(i => !planoDe(i.k) || planoDe(i.k) === 'urgente') : l.filter(i => planoDe(i.k) === tipo);
   l = ordenarUrgencia(l);
   return l.filter(i => planoDe(i.k) === 'urgente').concat(l.filter(i => planoDe(i.k) !== 'urgente'));
@@ -2425,7 +2447,8 @@ function cliFicha(id) {
       <p class="peq muted">Valor das doações pelo preço de venda das peças (ou pelo custo, quando a peça não tem preço).</p>` : '<p class="peq muted">Nenhuma doação.</p>'}
     ${r.ord.length ? `<h3 style="margin:14px 0 6px">🏭 Encomendas na produção</h3><table class="lista"><tbody>${r.ord.map(o => { const et = etapaOrdem(o), feitas = o.partes.filter(p => p.feito).length;
       return `<tr><td class="peq">${fmtDia(diaLocal(o.criado))}</td><td>${esc(o.nome)}${o.q > 1 ? ' <b>×' + o.q + '</b>' : ''}${o.obs ? `<br><span class="peq muted">${esc(o.obs)}</span>` : ''}</td>
-        <td class="peq" style="white-space:nowrap">${o.fim ? '📦 pronta ' + fmtDia(diaLocal(o.fim)) : et === 'acabamento' ? '✂️ acabamento' : et === 'imprimindo' ? `🖨️ ${feitas} de ${o.partes.length} placas` : '🕒 na fila'}</td></tr>`; }).join('')}</tbody></table>` : ''}
+        <td class="peq" style="white-space:nowrap">${o.fim ? '📦 pronta ' + fmtDia(diaLocal(o.fim)) : et === 'acabamento' ? '✂️ acabamento' : et === 'imprimindo' ? `🖨️ ${feitas} de ${o.partes.length} placas` : '🕒 na fila'}</td>
+        <td style="text-align:right"><button class="btn mini borda" data-pr="ordemCli" data-o="${o.id}" data-c="${c.id}" title="Trocar o cliente desta encomenda">✎ Cliente</button></td></tr>`; }).join('')}</tbody></table>` : ''}
     ${r.cot.length ? `<h3 style="margin:14px 0 6px">Cotações</h3><table class="lista"><tbody>${r.cot.map(x => `<tr><td class="peq">${fmtDia(x.data)}</td><td>${esc(x.desc || '')}</td><td class="peq">${{ aberta: '💬 em aberto', fechada: '✅ fechou', perdida: '✕ não fechou' }[x.etapa] || ''}</td></tr>`).join('')}</tbody></table>` : ''}
     </div>
     <div class="dlg-pe"><button class="btn perigo" data-cli="cliExcluir" data-c="${c.id}" style="margin-right:auto">Excluir cliente</button><button class="btn prim" data-r="1">Fechar</button></div>`);
@@ -2660,7 +2683,7 @@ function cardOrdem(o) {
       <button class="btn mini borda" data-pr="ordemEd" data-o="${o.id}">✎ Ordem</button>
       <button class="btn mini perigo" data-pr="excluir" data-o="${o.id}">Excluir</button></div></div>`;
 }
-const opcoesCatsProd = sel => S.categorias.filter(c => origemCat(c) !== 'compro' || c.id === sel).map(c => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${esc(c.nome)}</option>`).join('');
+const opcoesCatsProd = sel => S.categorias.filter(c => (origemCat(c) !== 'compro' && c.id !== 'kits') || c.id === sel).map(c => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${esc(c.nome)}</option>`).join('');
 const corUnicaAtiva = (c, l) => c && l && c.colunas.find(co => co.nome === 'Única' && ativo(c, l.id, co.id));
 function opcoesLinProd(cid, sel) { const c = cat(cid); return `<option value="">— escolha —</option>` + (c ? c.linhas.slice().sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')).map(l => `<option value="${l.id}" ${l.id === sel ? 'selected' : ''}>${esc(l.nome)}${corUnicaAtiva(c, l) && coresFixas(l) ? ' — ' + esc(coresFixas(l)) : ''}${temPartes(l) && l.partes.length > 1 ? ' (' + l.partes.length + ' placas)' : ''}</option>`).join('') : ''); }
 function opcoesColProd(cid, lid, sel) { const c = cat(cid), l = c && c.linhas.find(x => x.id === lid); if (!l) return '<option value="">— escolha a peça —</option>';
@@ -2849,7 +2872,13 @@ async function ordemEditar(o) {
     <label class="campo">Para quem? <span class="muted peq">(opcional)</span><input name="cli" list="dlClientes" value="${esc(o.cli || '')}">${dlClientes()}</label>
     <label class="campo">Observação<input name="obs" type="text" value="${esc(o.obs || '')}"></label>`);
   if (!v) return;
+  const deCli = o.cli || '';
   acao('editar ordem ' + o.nome, () => { o.cli = v.cli.trim(); o.obs = v.obs.trim(); if (o.cli) o.cliId = garantirCli(o.cli); else delete o.cliId;
+    if (o.imp && deCli !== o.cli) {   // peça já finalizada: acerta o “para quem” no histórico também
+      const troca = t => String(t || '').replace(/ · para .*$/, '') + (o.cli ? ' · para ' + o.cli : '');
+      const i = S.impressoes.find(x => x.id === o.imp); if (i) i.obs = troca(i.obs);
+      for (const m of S.movs) if (m.imp === o.imp) m.obs = troca(m.obs);
+    }
     if (o.nova && !o.k && (v.nnome || '').trim()) { o.nova.nome = v.nnome.trim(); o.nome = nomeOrdemCores(o.nova.nome, o.partes); } });
 }
 async function ordemExcluir(o) {
@@ -2942,6 +2971,7 @@ document.addEventListener('click', e => {
     case 'parteEd': if (p) parteEditar(o, p); break;
     case 'parteAdd': if (o) parteEditar(o, null); break;
     case 'ordemEd': if (o) ordemEditar(o); break;
+    case 'ordemCli': if (o) { const volta = b.dataset.c; ordemEditar(o).then(() => cliFicha(volta)); } break;
     case 'excluir': if (o) ordemExcluir(o); break;
     case 'finalizar': if (o) finalizarOrdem(o); break;
   }
@@ -3913,6 +3943,7 @@ const pct = (v, d = 1) => fmtN(v * 100, d) + '%';
 function produtos() {
   const out = [];
   for (const c of S.categorias) {
+    if (c.id === 'kits') continue;
     if (c.todas) out.push({ pid: 'c:' + c.id, nome: c.id === 'letras' ? 'Letra (1 unidade)' : c.nome, c, l: null });
     else for (const l of c.linhas) out.push({ pid: 'l:' + c.id + '|' + l.id, nome: l.nome, c, l });
   }
@@ -4025,6 +4056,7 @@ function valorEstoque() {
   let custo = 0, venda = 0, lucro = 0, semPreco = 0;
   for (const i of todosItens()) {
     if (i.q <= 0) continue;
+    if (i.c.id === 'kits') { const o = kitInfo(i.l); custo += i.q * o.custo; if (o.preco > 0) { venda += i.q * o.preco; lucro += i.q * o.lucro; } continue; }
     const pid = pidDoItem(i.c, i.l);
     if (!cache[pid]) { const fi = fichaDe(pid); cache[pid] = { ok: fichaPreenchida(fi), r: calcPreco(fi) }; }
     const { ok, r } = cache[pid];
@@ -4035,6 +4067,186 @@ function valorEstoque() {
   }
   return { custo, venda, lucro, semPreco };
 }
+
+/* =====================================================================
+   KITS — o kit é uma peça do estoque com uma "receita" (peças + embalagem).
+   Montar: as peças e a embalagem saem, os kits entram. Desmontar: o contrário.
+   Na venda/doação: se não tiver kit montado, monta na hora; ou “separa em peças” para mudar só desta vez.
+   ===================================================================== */
+const ehKit = k => String(k || '').startsWith('kits|');
+const kitsLista = () => (cat('kits') || { linhas: [] }).linhas;
+const chaveKit = l => { const c = cat('kits'); return c ? chave('kits', l.id, c.colunas[0].id) : ''; };
+const kitDaChave = k => { const a = ehKit(k) && acharPorChave(k); return a ? a.l : null; };
+const receitaKit = l => (l && l.receita || []).filter(x => !ehKit(x.k) && acharPorChave(x.k) && num(x.q) > 0);
+function catKits() {   // cria a categoria na primeira vez (chamar dentro de acao)
+  let c = cat('kits');
+  if (!c) { c = { id: 'kits', nome: '🎁 Kits', todas: false, minPadrao: 0, rotuloLinha: 'Kit', origem: 'kit', linhas: [],
+    colunas: [{ id: 'c' + uid(), nome: 'Única', base: '', letra: '', hex1: '#E4D9F2', hex2: '' }] }; S.categorias.push(c); }
+  return c;
+}
+function kitInfo(l) {
+  const P = S.param; let custo = 0, semCusto = 0, da = Infinity;
+  const itens = receitaKit(l).map(x => { const a = acharPorChave(x.k), cu = custoPecaK(x.k), tem = Q[x.k] || 0, q = num(x.q);
+    if (cu == null) semCusto++; else custo += cu * q;
+    da = Math.min(da, Math.floor(Math.max(0, tem) / q + 1e-9));
+    return { k: x.k, q, a, cu, tem, emb: origemCat(a.c) === 'compro' }; });
+  if (!itens.length) da = 0;
+  const div = 1 - P.margem - P.taxa - P.despesas;
+  const sugerido = div > 0 && custo > 0 ? arred05(custo / div) : null;
+  const preco = num(l.preco) > 0 ? num(l.preco) : sugerido;
+  const lucro = preco > 0 ? preco - custo - preco * (P.taxa + P.despesas) : null;
+  return { itens, custo: round2(custo), semCusto, da, sugerido, preco, lucro, margem: preco > 0 ? lucro / preco : null, q: Q[chaveKit(l)] || 0 };
+}
+/* movimentos de montar n kits (extra marca de onde veio: {venda:id} ou {kitDe:id}) */
+function movsMontar(l, n, extra) {
+  const t = new Date().toISOString(), op = 'km' + uid(), obs = 'Montou ' + plural(n, 'kit', 'kits') + ' · ' + l.nome;
+  for (const x of receitaKit(l)) S.movs.push(Object.assign({ id: uid(), t, k: x.k, d: -round2(num(x.q) * n), tipo: 'kit', obs }, extra || {}, { kitOp: op }));
+  S.movs.push(Object.assign({ id: uid(), t, k: chaveKit(l), d: n, tipo: 'kit', obs }, extra || {}, { kitOp: op }));
+}
+const linhaReceita = (x, tem) => { const a = x.a, un = unidadeDe(a.c, a.l);
+  return `<tr><td>${amostra(a.co)} ${esc(nomeItem(a.c, a.l, a.co))}</td><td style="text-align:right;white-space:nowrap">${un === 'un' ? fmtN(x.q, 2) : comUn(x.q, a.c, a.l)}</td>
+    <td style="text-align:right;white-space:nowrap" class="${x.tem < x.q ? 'neg' : ''}"><b>${un === 'un' ? fmtN(x.tem, 2) : comUn(x.tem, a.c, a.l)}</b></td></tr>`; };
+
+function telaKits() {
+  const ks = kitsLista();
+  let h = `<div class="cartao"><div class="linha-btns" style="justify-content:space-between"><div><h2 style="margin:0">🎁 Kits</h2>
+    <span class="peq muted">O kit tem uma receita (peças + embalagem). <b>Montar</b> tira as peças do estoque e soma os kits prontos. Na venda ou doação, se não tiver kit montado, ele monta na hora.</span></div>
+    <button class="btn prim" data-kit="novo">+ Novo kit</button></div></div>`;
+  if (!ks.length) return h + `<div class="cartao muted">Nenhum kit ainda. Toque em <b>+ Novo kit</b>: dá para copiar as peças de uma venda que você já fez.</div>`;
+  for (const l of ks) {
+    const o = kitInfo(l), pecas = o.itens.filter(x => !x.emb), emb = o.itens.filter(x => x.emb);
+    const sm = situacaoMargem(o.margem);
+    h += `<div class="cartao kit-card"><div class="linha-btns" style="justify-content:space-between"><h2 style="margin:0">🎁 ${esc(l.nome)}</h2>
+        <span><button class="btn mini borda" data-kit="editar" data-id="${l.id}">✎ Editar receita</button></span></div>
+      <div class="kit-estq"><span>No estoque:</span><b>${fmtN(o.q, 2)}</b><span class="peq muted">${plural(o.q, 'kit montado', 'kits montados')} · com o que tem, dá para montar mais <b>${o.da}</b></span></div>
+      <div class="duas kit-duas"><div><h3 class="kit-sec">Peças do kit</h3>
+        ${pecas.length ? `<table class="kit-tab"><tr><th>Peça</th><th style="text-align:right">Qtd</th><th style="text-align:right">Tem</th></tr>${pecas.map(x => linhaReceita(x)).join('')}</table>` : '<p class="peq muted">Nenhuma peça ainda.</p>'}</div>
+      <div><h3 class="kit-sec">📦 Embalagem</h3>
+        ${emb.length ? `<table class="kit-tab"><tr><th>Item</th><th style="text-align:right">Qtd</th><th style="text-align:right">Tem</th></tr>${emb.map(x => linhaReceita(x)).join('')}</table>` : '<p class="peq muted">Nenhum item de embalagem. Em ✎ Editar receita, coloque caixa, palha, cartão, fita…</p>'}</div></div>
+      <div class="kit-num"><div><span class="peq muted">Custo</span><b>${fmtR(o.custo)}</b>${o.semCusto ? `<span class="peq neg">${plural(o.semCusto, 'item', 'itens')} sem custo</span>` : ''}</div>
+        <div><span class="peq muted">Sugerido</span><b>${o.sugerido ? fmtR(o.sugerido) : '—'}</b></div>
+        <div><span class="peq muted">Preço do kit</span><input type="text" inputmode="decimal" data-kitpreco="${l.id}" value="${num(l.preco) > 0 ? fmtIn(l.preco) : ''}" placeholder="${o.sugerido ? fmtIn(o.sugerido) : 'R$'}"></div>
+        <div><span class="peq muted">Lucro</span><b class="st-txt-${sm.st}">${o.lucro != null ? fmtR(o.lucro) : '—'}</b><span class="peq muted">${o.margem != null ? pct(o.margem) + ' · ' + sm.txt : ''}</span></div></div>
+      <div class="linha-btns"><button class="btn prim" data-kit="montar" data-id="${l.id}">🎁 Montar kits</button>
+        <button class="btn borda" data-kit="desmontar" data-id="${l.id}" ${o.q > 0 ? '' : 'disabled title="Não tem kit montado"'}>↩ Desmontar</button></div></div>`;
+  }
+  return h;
+}
+
+/* editor da receita (nome, peças, embalagem, preço) */
+let KD = null;
+function kitEditar(id) {
+  calcular();
+  const l = id ? kitsLista().find(x => x.id === id) : null;
+  KD = { id, nome: l ? l.nome : '', itens: l ? receitaKit(l).map(x => ({ k: x.k, q: num(x.q) })) : [], pk: { cat: '', lin: '', col: '', q: 1 } };
+  kitEdRender();
+  dlg.onclick = e => kitEdClique(e);
+  dlg.oninput = e => { const t = e.target; if (t.dataset.kdn != null) KD.nome = t.value; else if (t.dataset.kdq != null) { const v = num(t.value); if (v > 0) KD.itens[+t.dataset.kdq].q = v; } else if (t.dataset.vk === 'q') KD.pk.q = num(t.value) || 1; };
+  dlg.onchange = e => { const t = e.target; if (!t.dataset.vk || t.dataset.vk === 'q') return; const pk = KD.pk;
+    if (t.dataset.vk === 'cat') { pk.cat = t.value; pk.lin = ''; pk.col = ''; }
+    else if (t.dataset.vk === 'lin') { pk.lin = t.value; pk.col = ''; const c = cat(pk.cat), ll = c && c.linhas.find(x => x.id === pk.lin); const cols = c && ll ? c.colunas.filter(co => ativo(c, ll.id, co.id)) : []; if (cols.length === 1) pk.col = cols[0].id; }
+    else if (t.dataset.vk === 'col') pk.col = t.value;
+    else if (t.dataset.vk === 'venda') { const v = S.finLanc.find(x => x.id === t.value); if (v) for (const it of v.itens || []) if (!ehKit(it.k) && acharPorChave(it.k) && !KD.itens.some(y => y.k === it.k)) KD.itens.push({ k: it.k, q: it.q }); }
+    kitEdRender(); };
+  dlg.oncancel = () => { KD = null; };
+}
+function kitEdRender() {
+  const pk = KD.pk, cats = S.categorias.filter(c => c.linhas.length && c.id !== 'kits');
+  const c = cats.find(x => x.id === pk.cat), lin = c && c.linhas.find(x => x.id === pk.lin), cols = c && lin ? c.colunas.filter(co => ativo(c, lin.id, co.id)) : [];
+  const vendas = S.finLanc.filter(v => v.venda && (v.itens || []).length >= 2).sort((a, b) => b.data.localeCompare(a.data)).slice(0, 15);
+  const linha = (x, i) => { const a = acharPorChave(x.k); if (!a) return ''; const un = unidadeDe(a.c, a.l);
+    return `<div class="vd-item">${amostra(a.co)}<div class="vd-nome"><b>${esc(nomeItem(a.c, a.l, a.co))}</b><br><span class="peq muted">${esc(a.c.nome)}${origemCat(a.c) === 'compro' ? ' · 📦 embalagem/comprado' : ''}</span></div>
+      <label class="peq" style="white-space:nowrap"><input type="text" inputmode="decimal" data-kdq="${i}" value="${fmtIn(x.q)}" style="width:64px;text-align:center"> ${esc(un)}</label>
+      <button type="button" class="btn mini borda" data-kd="tirar" data-i="${i}" aria-label="Tirar">✕</button></div>`; };
+  const sc = dlg.open && dlg.querySelector('.dlg-corpo') ? dlg.querySelector('.dlg-corpo').scrollTop : 0;
+  abrirDialogo(`<div class="dlg-corpo vd"><h2>${KD.id ? 'Editar kit' : 'Novo kit'}</h2>
+    <label class="campo"><span>Nome do kit</span><input type="text" data-kdn value="${esc(KD.nome)}" placeholder="ex.: Kit Natalino"></label>
+    <h3 style="margin:14px 0 6px">Receita: o que vai em 1 kit</h3>
+    <p class="peq muted" style="margin-top:-4px">Coloque as peças e também a embalagem (caixa, palha em gramas, cartões, fita em metros).</p>
+    ${KD.itens.length ? KD.itens.map(linha).join('') : '<p class="peq muted">Nada ainda. Escolha abaixo ou copie de uma venda.</p>'}
+    <div class="vd-add">
+      <select data-vk="cat"><option value="">Categoria…</option>${cats.map(x => `<option value="${x.id}" ${x.id === pk.cat ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}</select>
+      ${c ? `<select data-vk="lin"><option value="">${esc(c.rotuloLinha || 'Item')}…</option>${c.linhas.map(x => `<option value="${x.id}" ${x.id === pk.lin ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}</select>` : ''}
+      ${lin && !(cols.length === 1 && cols[0].nome === 'Única') ? `<select data-vk="col"><option value="">Cor…</option>${cols.map(x => `<option value="${x.id}" ${x.id === pk.col ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}</select>` : ''}
+      ${lin ? `<input type="text" inputmode="decimal" data-vk="q" value="${fmtIn(pk.q)}" style="width:56px" aria-label="Quantidade"><button type="button" class="btn prim mini" data-kd="add">+ Adicionar</button>` : ''}
+    </div>
+    ${vendas.length ? `<label class="campo" style="margin-top:12px"><span>📋 Copiar as peças de uma venda</span><select data-vk="venda"><option value="">escolha uma venda…</option>${vendas.map(v => `<option value="${v.id}">${fmtDia(v.data)} · ${esc(v.desc)}</option>`).join('')}</select></label>` : ''}
+    ${KD.id ? `<p style="margin-top:14px"><button type="button" class="btn mini perigo" data-kd="excluir">Excluir kit</button></p>` : ''}</div>
+    <div class="dlg-pe"><button type="button" class="btn borda" data-kd="cancelar">Cancelar</button><button type="button" class="btn prim" data-kd="salvar">Salvar kit</button></div>`);
+  const corpo = dlg.querySelector('.dlg-corpo'); if (corpo) corpo.scrollTop = sc;
+}
+async function kitEdClique(e) {
+  const b = e.target.closest('[data-kd]'); if (!b || !KD) return;
+  const a = b.dataset.kd, i = +b.dataset.i;
+  if (a === 'cancelar') { dlg.close(); KD = null; return; }
+  if (a === 'tirar') KD.itens.splice(i, 1);
+  else if (a === 'add') { const pk = KD.pk, c = cat(pk.cat), l = c && c.linhas.find(x => x.id === pk.lin); if (!c || !l) return;
+    const cols = c.colunas.filter(co => ativo(c, l.id, co.id)), co = cols.find(x => x.id === pk.col) || (cols.length === 1 ? cols[0] : null);
+    if (!co) { toast('Escolha a cor'); return; }
+    const k = chave(c.id, l.id, co.id), ex = KD.itens.find(x => x.k === k); if (ex) ex.q += pk.q || 1; else KD.itens.push({ k, q: pk.q || 1 });
+    pk.lin = ''; pk.col = ''; pk.q = 1; }
+  else if (a === 'excluir') { const l = kitsLista().find(x => x.id === KD.id), k = chaveKit(l), q = Q[k] || 0; dlg.close(); KD = null;
+    if (q > 0) { alerta('Ainda tem kits montados', `Tem <b>${fmtN(q, 2)}</b> ${esc(l.nome)} montado(s). Desmonte antes de excluir, para as peças voltarem ao estoque.`); return; }
+    if (await confirmar('Excluir kit?', `O kit <b>${esc(l.nome)}</b> e a receita dele saem do sistema. As vendas antigas continuam no financeiro. Dá para usar “Desfazer” logo em seguida.`, 'Excluir', true))
+      acao('excluir kit ' + l.nome, () => { const c = cat('kits'); c.linhas = c.linhas.filter(x => x !== l); delete S.itens[k]; });
+    return; }
+  else if (a === 'salvar') {
+    const nome = KD.nome.trim(); if (!nome) { toast('Coloque o nome do kit'); return; }
+    if (!KD.itens.length) { toast('Coloque pelo menos uma peça'); return; }
+    const d = KD; dlg.close(); KD = null;
+    acao((d.id ? 'editar kit ' : 'novo kit ') + nome, () => {
+      const c = catKits(); let l = d.id && c.linhas.find(x => x.id === d.id);
+      if (!l) { l = { id: 'k' + uid(), nome }; c.linhas.push(l); }
+      l.nome = nome; l.receita = d.itens.map(x => ({ k: x.k, q: round2(x.q) }));
+      const k = chaveKit(l); S.itens[k] = Object.assign(S.itens[k] || {}, { ativo: true, min: 0 });
+    });
+    UI.vista = 'kits'; gravarUI(); render(); toast('Kit salvo', true); return; }
+  kitEdRender();
+}
+async function kitMontar(l) {
+  calcular();
+  const o = kitInfo(l);
+  const prev = n => { const falta = o.itens.filter(x => x.tem < x.q * n);
+    return `<p class="peq" style="margin:8px 0 4px"><b>Sai do estoque:</b></p><p class="peq" style="margin:0">${o.itens.map(x => (unidadeDe(x.a.c, x.a.l) === 'un' ? fmtN(x.q * n, 2) + '× ' : comUn(round2(x.q * n), x.a.c, x.a.l) + ' de ') + esc(nomeItem(x.a.c, x.a.l, x.a.co))).join(' · ')}</p>
+      ${falta.length ? `<p class="peq neg" style="margin:8px 0 0">⚠️ Não tem o suficiente de: ${falta.map(x => esc(nomeItem(x.a.c, x.a.l, x.a.co)) + ' (tem ' + fmtN(x.tem, 2) + ')').join(', ')}. Dá para montar mesmo assim: o estoque desses itens fica negativo.</p>` : ''}
+      <p class="peq" style="margin:8px 0 0"><b>Entra no estoque:</b> +${n} ${esc(l.nome)}${o.custo ? ` (custo ${fmtR(o.custo)} cada)` : ''}</p>`; };
+  const d = await formulario('🎁 Montar ' + esc(l.nome), `<label class="campo"><span>Quantos kits você montou?</span><input type="text" inputmode="numeric" name="n" value="${Math.max(1, Math.min(o.da || 1, 99))}" style="width:80px"></label><div data-prev>${prev(Math.max(1, Math.min(o.da || 1, 99)))}</div>`, 'Montar', f => {
+    f.querySelector('[name=n]').addEventListener('input', e => { const n = Math.max(1, Math.round(num(e.target.value) || 1)); f.querySelector('[data-prev]').innerHTML = prev(n); }); });
+  if (!d) return;
+  const n = Math.round(num(d.n)); if (!(n > 0)) return;
+  acao('montar ' + plural(n, 'kit', 'kits') + ' ' + l.nome, () => movsMontar(l, n));
+  toast(`${plural(n, 'kit montado', 'kits montados')}: as peças saíram do estoque`, true);
+}
+async function kitDesmontar(l) {
+  calcular();
+  const o = kitInfo(l); if (!(o.q > 0)) return;
+  const d = await formulario('↩ Desmontar ' + esc(l.nome), `<label class="campo"><span>Quantos kits vai desmontar? (tem ${fmtN(o.q, 2)})</span><input type="text" inputmode="numeric" name="n" value="1" style="width:80px"></label>
+    <p class="peq" style="margin:10px 0 4px"><b>O que volta para o estoque?</b> Desmarque o que não dá para reaproveitar (palha e fita usadas, por exemplo).</p>
+    ${o.itens.map((x, i) => `<label class="peq" style="display:flex;gap:8px;align-items:center;margin:4px 0"><input type="checkbox" name="v_${i}" ${!x.emb || unidadeDe(x.a.c, x.a.l) === 'un' ? 'checked' : ''}> ${esc(nomeItem(x.a.c, x.a.l, x.a.co))} <span class="muted">(${unidadeDe(x.a.c, x.a.l) === 'un' ? fmtN(x.q, 2) : comUn(x.q, x.a.c, x.a.l)} por kit)</span></label>`).join('')}`, 'Desmontar');
+  if (!d) return;
+  const n = Math.min(o.q, Math.round(num(d.n))); if (!(n > 0)) return;
+  const volta = o.itens.filter((x, i) => d['v_' + i]);
+  acao('desmontar ' + plural(n, 'kit', 'kits') + ' ' + l.nome, () => {
+    const t = new Date().toISOString(), op = 'kd' + uid(), obs = 'Desmontou ' + plural(n, 'kit', 'kits') + ' · ' + l.nome;
+    S.movs.push({ id: uid(), t, k: chaveKit(l), d: -n, tipo: 'kit', obs, kitOp: op });
+    for (const x of volta) S.movs.push({ id: uid(), t, k: x.k, d: round2(x.q * n), tipo: 'kit', obs, kitOp: op });
+  });
+  toast(`${plural(n, 'kit desmontado', 'kits desmontados')}: as peças voltaram ao estoque`, true);
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-kit]'); if (!b) return;
+  const l = kitsLista().find(x => x.id === b.dataset.id);
+  if (b.dataset.kit === 'novo') kitEditar(null);
+  else if (b.dataset.kit === 'editar' && l) kitEditar(l.id);
+  else if (b.dataset.kit === 'montar' && l) kitMontar(l);
+  else if (b.dataset.kit === 'desmontar' && l) kitDesmontar(l);
+});
+document.addEventListener('change', e => {
+  const t = e.target; if (!t.dataset.kitpreco) return;
+  const l = kitsLista().find(x => x.id === t.dataset.kitpreco); if (!l) return;
+  const v = num(t.value) > 0 ? round2(num(t.value)) : null;
+  acao('preço do kit ' + l.nome, () => { l.preco = v; });
+});
 
 /* ---------- TELA PREÇOS ---------- */
 /* =====================================================================
@@ -5138,7 +5350,7 @@ document.addEventListener('click', async e => {
       const id = b.dataset.id, ms = S.movs.filter(x => x.tipo === 'doacao' && (x.doacao || x.id) === id); if (!ms.length) return;
       const n = ms.reduce((s, x) => s - x.d, 0);
       if (!await confirmar('Desfazer esta doação?', `<p>${plural(n, 'peça volta', 'peças voltam')} para o estoque e a doação sai da lista.</p>`, 'Desfazer doação')) return;
-      acao('desfazer doação', () => { S.movs = S.movs.filter(x => !ms.includes(x)); });
+      acao('desfazer doação', () => { S.movs = S.movs.filter(x => !ms.includes(x) && x.kitDe !== id); });
     })(); break;
     case 'doacaoNova': vendaAbrir(null, true); break;
     case 'doaEditar': vendaAbrir(b.dataset.id, true); break;
@@ -5341,4 +5553,4 @@ iniciarNuvem();
 </body>
 </html>
 
-<!-- encomendas da produção na ficha do cliente -->
+<!-- kits: receita, montar, desmontar, venda e doação -->

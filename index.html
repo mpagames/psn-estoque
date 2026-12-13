@@ -1541,7 +1541,7 @@ function vendaAbrir(id, doacao, pre) {
   const l = id ? S.finLanc.find(x => x.id === id) : null;
   calcular();
   VD = l ? { id: l.id, data: l.data, cliente: l.cliente || '', forma: l.forma || 'Pix', valor: fmtIn(l.valor), obs: l.obs || '', entrega: l.entrega || '',
-      itens: (l.itens || []).map(x => ({ ...x })), avulsos: (l.avulsos || []).map(x => ({ ...x })), colar: false, avisos: [] }
+      itens: (l.itens || []).map(x => ({ ...x })).concat((l.doados || []).map(x => ({ ...x, preco: '', doa: true }))), avulsos: (l.avulsos || []).map(x => ({ ...x })), colar: false, avisos: [] }
     : { id: null, data: hojeISO(), cliente: '', forma: 'Pix', valor: '', obs: '', itens: [], avulsos: [], colar: false, avisos: [],
       pk: { cat: '', lin: '', col: '', q: 1 } };
   VD.pk = VD.pk || { cat: '', lin: '', col: '', q: 1 };
@@ -1568,7 +1568,7 @@ const qtdTxt = (k, q) => { const a = acharPorChave(k); return a && !emUnidade(k)
 const dlClientes = () => `<datalist id="dlClientes">${(S.clientes || []).slice().sort(abc).map(c => `<option value="${esc(c.nome)}">`).join('')}</datalist>`;
 const qtdNaVenda = k => VD.itens.filter(x => x.k === k).reduce((s, x) => s + x.q, 0);
 const movsDoacao = id => S.movs.filter(x => x.tipo === 'doacao' && (x.doacao || x.id) === id);
-const qtdOriginal = k => { if (VD.doaId) return movsDoacao(VD.doaId).filter(x => x.k === k).reduce((s, x) => s - x.d, 0); if (!VD.id) return 0; const l = S.finLanc.find(x => x.id === VD.id); return l && l.itens ? l.itens.filter(x => x.k === k).reduce((s, x) => s + x.q, 0) : 0; };
+const qtdOriginal = k => { if (VD.doaId) return movsDoacao(VD.doaId).filter(x => x.k === k).reduce((s, x) => s - x.d, 0); if (!VD.id) return 0; const l = S.finLanc.find(x => x.id === VD.id); return l ? (l.itens || []).concat(l.doados || []).filter(x => x.k === k).reduce((s, x) => s + x.q, 0) : 0; };
 function vendaRender() {
   if (!VD) return;
   // guarda onde a tela estava, para não voltar ao começo a cada toque
@@ -1578,7 +1578,7 @@ function vendaRender() {
   const pk = VD.pk, c = cats.find(x => x.id === pk.cat);
   const lin = c && c.linhas.find(x => x.id === pk.lin);
   const cols = c && lin ? c.colunas.filter(co => ativo(c, lin.id, co.id)) : [];
-  const soma = round2(VD.itens.reduce((s, x) => s + (num(x.preco) || 0) * x.q, 0) + VD.avulsos.reduce((s, x) => s + num(x.valor), 0));
+  const soma = round2(VD.itens.filter(x => !x.doa).reduce((s, x) => s + (num(x.preco) || 0) * x.q, 0) + VD.avulsos.reduce((s, x) => s + num(x.valor), 0));
   // switches: dá para trocar a cor ali mesmo
   const trocaCor = (x, i, a) => {
     if (a.c.id !== 'switches') return '';
@@ -1587,11 +1587,13 @@ function vendaRender() {
   };
   const linhaItem = (x, i) => { const a = acharPorChave(x.k); if (!a) return '';
     const fica = (Q[x.k] || 0) + qtdOriginal(x.k) - qtdNaVenda(x.k);
+    const cu = custoPecaK(x.k), custoTxt = cu != null ? ` · <b>custo ${fmtR(cu * x.q)}</b>${x.q > 1 ? ' (' + fmtR(cu) + ' cada)' : ''}` : '';
     const kitTxt = a.c.id === 'kits' ? `<span class="peq ${fica < 0 ? '' : 'muted'}">tem ${fmtN((Q[x.k] || 0) + qtdOriginal(x.k), 2)} montado(s)${fica < 0 ? ` · <b>monta ${fmtN(-fica, 2)} na hora</b> ao salvar (as peças saem do estoque)` : ''}</span><br><button type="button" class="btn mini borda" data-vd="abrirKit" data-i="${i}" style="margin-top:4px" title="Troca o kit pelas peças dele, para tirar ou mudar alguma só desta vez">🔧 Desta vez diferente: separar em peças</button>` : '';
-    return `<div class="vd-item">${amostra(a.co, a.c.id === 'letras' ? a.l.nome : '')}<div class="vd-nome"><b>${esc(nomeItem(a.c, a.l, a.co))}</b><br>${kitTxt || `<span class="peq ${fica < 0 ? 'neg' : 'muted'}">${esc(a.c.nome)} · no estoque fica ${fica}${fica < 0 ? ' (vai para O que imprimir)' : ''}</span>`}${trocaCor(x, i, a)}</div>
+    return `<div class="vd-item">${amostra(a.co, a.c.id === 'letras' ? a.l.nome : '')}<div class="vd-nome"><b>${esc(nomeItem(a.c, a.l, a.co))}</b><br>${kitTxt || `<span class="peq ${fica < 0 ? 'neg' : 'muted'}">${esc(a.c.nome)} · no estoque fica ${fica}${fica < 0 ? ' (vai para O que imprimir)' : ''}${custoTxt}</span>`}${trocaCor(x, i, a)}</div>
       ${emUnidade(x.k) ? `<div class="qtd-mini"><button type="button" data-vd="menos" data-i="${i}">−</button><b>${x.q}</b><button type="button" data-vd="mais" data-i="${i}">+</button></div>`
         : `<label class="peq" style="white-space:nowrap"><input type="text" inputmode="decimal" data-vdq="${i}" value="${fmtIn(x.q)}" style="width:64px;text-align:center"> ${esc(unidadeDe(a.c, a.l))}</label>`}
-      ${VD.doacao || !emUnidade(x.k) ? '' : `<input type="text" inputmode="decimal" data-vdp="${i}" value="${esc(x.preco ?? '')}" placeholder="R$ un." title="Preço de 1 (opcional)" style="width:76px">`}
+      ${VD.doacao ? '' : x.doa ? `<span class="tag" style="background:#F3E1F0;color:#9C4F91">🎁 doação</span>` : !emUnidade(x.k) ? '' : `<input type="text" inputmode="decimal" data-vdp="${i}" value="${esc(x.preco ?? '')}" placeholder="R$ un." title="Preço de 1 (opcional)" style="width:76px">`}
+      ${VD.doacao ? '' : `<button type="button" class="btn mini ${x.doa ? 'prim' : 'borda'}" data-vd="doa" data-i="${i}" title="${x.doa ? 'Voltar a ser venda' : 'Esta peça foi doada (sai do estoque, mas não entra como venda)'}">🎁</button>`}
       <button type="button" class="btn mini borda" data-vd="tirar" data-i="${i}" aria-label="Tirar">✕</button></div>`; };
   if (VD.doacao) { abrirDialogo(`<div class="dlg-corpo vd"><h2>${VD.doaId ? 'Editar doação' : 'Doação'}</h2>
     <p class="peq muted" style="margin-top:-6px">Para peças que você deu de presente ou doou. Elas saem do estoque, mas não entram como venda no financeiro.</p>
@@ -1681,13 +1683,15 @@ async function vendaClique(e) {
   if (a === 'mais') VD.itens[i].q++;
   else if (a === 'menos') { VD.itens[i].q--; if (VD.itens[i].q < 1) VD.itens.splice(i, 1); }
   else if (a === 'tirar') VD.itens.splice(i, 1);
+  else if (a === 'doa') { const x = VD.itens[i]; if (!x) return; x.doa = !x.doa;
+    if (VD.encIds) { const so = VD.itens.filter(y => !y.doa); VD.valor = so.length ? fmtIn(round2(so.reduce((s, y) => s + (num(y.preco) || 0) * y.q, 0) + (VD.encPrecos || []).filter(p => so.some(y => y.k === p.k)).reduce((s, p) => s + p.v, 0))) : ''; } }
   else if (a === 'abrirKit') { const x = VD.itens[i], l = x && kitDaChave(x.k); if (!l) return;
     VD.itens.splice(i, 1); for (const r of receitaKit(l)) vendaAdd(r.k, round2(num(r.q) * x.q));
     VD.avisos = [`O ${l.nome} virou peças: tire (✕) ou mude o que for diferente desta vez. A receita do kit não muda.`].concat(VD.doacao ? [] : VD.avisos.filter(t => !/virou peças/.test(t))); }
   else if (a === 'addAv') VD.avulsos.push({ desc: '', valor: '' });
   else if (a === 'tirarAv') VD.avulsos.splice(i, 1);
   else if (a === 'colar') VD.colar = !VD.colar;
-  else if (a === 'usarSoma') { const soma = round2(VD.itens.reduce((s, x) => s + (num(x.preco) || 0) * x.q, 0) + VD.avulsos.reduce((s, x) => s + num(x.valor), 0)); VD.valor = fmtIn(soma); }
+  else if (a === 'usarSoma') { const soma = round2(VD.itens.filter(x => !x.doa).reduce((s, x) => s + (num(x.preco) || 0) * x.q, 0) + VD.avulsos.reduce((s, x) => s + num(x.valor), 0)); VD.valor = fmtIn(soma); }
   else if (a === 'add') {
     const pk = VD.pk, c = cat(pk.cat), l = c && c.linhas.find(x => x.id === pk.lin);
     if (!c || !l) return;
@@ -1718,24 +1722,40 @@ function vendaSalvar() {
     });
     dlg.close(); VD = null; toast(velha ? 'Doação corrigida' : `Doação registrada · ${plural(n, 'peça saiu', 'peças saíram')} do estoque`, true); return;
   }
+  const doados = VD.itens.filter(x => x.doa).map(x => ({ k: x.k, q: x.q }));
+  const chavesOrdem = o => Array.isArray(o.pecas) && o.pecas.length ? o.pecas.map(p => p.k) : [o.k];
+  const ordemDoada = o => doados.length && chavesOrdem(o).every(k => doados.some(d => d.k === k));
+  const movsDoados = (did, t, extra) => { const para = VD.cliente.trim(), obs = 'Doação' + (para ? ' — ' + para : '');
+    calcular(); for (const x of doados) { const kl = kitDaChave(x.k), falta = kl ? round2(x.q - Math.max(0, Q[x.k] || 0)) : 0; if (falta > 0) movsMontar(kl, falta, Object.assign({ kitDe: did }, extra || {})); }
+    const cliId = garantirCli(para);
+    for (const x of doados) S.movs.push(Object.assign({ id: uid(), t, k: x.k, d: -x.q, tipo: 'doacao', obs, doacao: did }, cliId ? { cliId } : {}, extra || {})); };
+  if (doados.length && !VD.itens.some(x => !x.doa) && !VD.avulsos.some(x => x.desc || num(x.valor)) && !VD.id) {   // tudo doado: só doação, sem venda
+    if (!VD.data) return toast('Coloque a data');
+    const v = VD, t = new Date(v.data + 'T12:00').toISOString(), did = 'd' + uid(), n = pecasDe(doados);
+    acao('doação de ' + plural(n, 'peça', 'peças'), () => { movsDoados(did, t);
+      for (const oid of v.encIds || []) { const o = (S.producao || []).find(x => x.id === oid); if (o && ordemDoada(o)) o.doacao = did; } });
+    dlg.close(); VD = null; toast(`Doação registrada · ${plural(n, 'peça saiu', 'peças saíram')} do estoque`, true); return;
+  }
   const valor = round2(num(VD.valor));
   if (!VD.data) return toast('Coloque a data');
   if (!(valor > 0)) { toast('Coloque o valor total recebido'); const el = dlg.querySelector('[data-vf="valor"]'); if (el) el.focus(); return; }
   if (!VD.itens.length && !VD.avulsos.some(x => x.desc)) { toast('Escolha pelo menos uma peça ou um item avulso'); return; }
   const v = VD, t = new Date(v.data + 'T12:00').toISOString();
-  const nPecas = pecasDe(v.itens), avs = v.avulsos.map(x => x.desc).filter(Boolean);
-  const resumo = v.itens.length === 1 ? (() => { const a = acharPorChave(v.itens[0].k); return a ? qtdTxt(v.itens[0].k, v.itens[0].q) + nomeItem(a.c, a.l, a.co) : ''; })()
+  const vendidos = v.itens.filter(x => !x.doa);
+  const nPecas = pecasDe(vendidos), avs = v.avulsos.map(x => x.desc).filter(Boolean);
+  const resumo = vendidos.length === 1 ? (() => { const a = acharPorChave(vendidos[0].k); return a ? qtdTxt(vendidos[0].k, vendidos[0].q) + nomeItem(a.c, a.l, a.co) : ''; })()
     : nPecas ? plural(nPecas, 'peça', 'peças') : avs.join(', ');
   const desc = (v.cliente.trim() ? 'Venda — ' + v.cliente.trim() : 'Venda') + (resumo ? ' (' + resumo + ')' : '');
   const dados = { tipo: 'ent', data: v.data, desc, valor, cat: 'Vendas', forma: v.forma.trim(), pago: true, venda: true, cliente: v.cliente.trim(), obs: v.obs.trim(),
     entrega: v.entrega || null,
-    itens: v.itens.map(x => ({ k: x.k, q: x.q, preco: num(x.preco) || null })), avulsos: v.avulsos.filter(x => x.desc || num(x.valor)).map(x => ({ desc: x.desc, valor: num(x.valor) })) };
+    itens: vendidos.map(x => ({ k: x.k, q: x.q, preco: num(x.preco) || null })), doados, avulsos: v.avulsos.filter(x => x.desc || num(x.valor)).map(x => ({ desc: x.desc, valor: num(x.valor) })) };
   const id = v.id || 'v' + uid();
   acao(v.id ? 'editar venda' : 'nova venda', () => {
     S.movs = S.movs.filter(m => m.venda !== id);          // ao editar, tira as baixas antigas e faz de novo
     dados.cliId = garantirCli(dados.cliente, { cidade: v.cidadeCli || '' });
     if (v.cotId) { const ct = (S.cotacoes || []).find(x => x.id === v.cotId); if (ct) Object.assign(ct, { etapa: 'fechada', venda: id, fim: hojeISO() }); }
-    for (const oid of v.encIds || []) { const o = (S.producao || []).find(x => x.id === oid); if (!o) continue; o.venda = id; const it = dados.itens.find(i => i.k === o.k); if (it && it.preco && !(num(o.cobrado) > 0)) o.cobrado = round2(it.preco * it.q); }
+    if (doados.length) movsDoados('d' + id, t, { venda: id });
+    for (const oid of v.encIds || []) { const o = (S.producao || []).find(x => x.id === oid); if (!o) continue; if (ordemDoada(o)) { o.doacao = 'd' + id; continue; } o.venda = id; const it = dados.itens.find(i => i.k === o.k); if (it && it.preco && !(num(o.cobrado) > 0)) o.cobrado = round2(it.preco * it.q); }
     calcular();
     for (const x of dados.itens) { const kl = kitDaChave(x.k), falta = kl ? round2(x.q - Math.max(0, Q[x.k] || 0)) : 0; if (falta > 0) movsMontar(kl, falta, { venda: id }); }
     const l = S.finLanc.find(x => x.id === id);
@@ -1753,7 +1773,7 @@ async function vendaExcluir(id) {
   if (!await confirmar('Excluir venda?', `<b>${esc(l.desc)}</b> — ${fmtR(l.valor)}.${n ? `<br>As <b>${n} peças</b> voltam para o estoque.` : ''} Dá para usar “Desfazer” logo em seguida.`, 'Excluir', true)) return;
   acao('excluir venda', () => { S.finLanc = S.finLanc.filter(x => x !== l); S.movs = S.movs.filter(m => m.venda !== id);
     for (const ct of S.cotacoes || []) if (ct.venda === id) Object.assign(ct, { etapa: 'aberta', venda: null, fim: null });
-    for (const o of S.producao || []) if (o.venda === id) delete o.venda; });
+    for (const o of S.producao || []) { if (o.venda === id) delete o.venda; if (o.doacao === 'd' + id) delete o.doacao; } });
 }
 
 /* ---------- Colar pedido do WhatsApp (mensagem do catálogo) ---------- */
@@ -2448,9 +2468,9 @@ function cliFicha(id) {
     ${r.D.length ? `<table class="lista"><tbody>${r.D.map(g => `<tr><td class="peq">${fmtDia(g.data)}</td><td>${esc(g.itens.map(x => qtdTxt(x.k, x.q) + nomeIt(x.k)).join(', '))}</td><td style="text-align:right" class="peq">${g.valor ? '≈ ' + fmtR(g.valor) : ''}</td></tr>`).join('')}</tbody></table>
       <p class="peq muted">Valor das doações pelo preço de venda das peças (ou pelo custo, quando a peça não tem preço).</p>` : '<p class="peq muted">Nenhuma doação.</p>'}
     ${r.ord.length ? `<h3 style="margin:14px 0 6px">🏭 Encomendas</h3>${prontasSemVenda(c.id).length > 1 ? `<p class="peq" style="margin:-2px 0 6px"><button class="btn mini prim" data-enc="finTodas" data-o="${prontasSemVenda(c.id)[0].id}">💰 Finalizar pedido com as ${prontasSemVenda(c.id).length} prontas</button></p>` : ''}<table class="lista enc-tab"><tbody>${r.ord.map(o => { const v = valoresOrdem(o), vd = vendaDaOrdem(o);
-      return `<tr><td class="peq">${fmtDia(diaLocal(o.criado))}</td><td><b>${esc(o.nome)}</b>${o.q > 1 ? ' ×' + o.q : ''}<br><span class="peq muted">${vd ? '✅ vendida ' + fmtDia(vd.data) : statusOrdemTxt(o)}</span></td>
+      return `<tr><td class="peq">${fmtDia(diaLocal(o.criado))}</td><td><b>${esc(o.nome)}</b>${o.q > 1 ? ' ×' + o.q : ''}<br><span class="peq muted">${vd ? '✅ vendida ' + fmtDia(vd.data) : doacaoDaOrdem(o) ? '🎁 doada ' + fmtDia(diaLocal(doacaoDaOrdem(o).t)) : statusOrdemTxt(o)}</span></td>
         <td class="peq" style="text-align:right;white-space:nowrap">${v.custo != null ? `<span class="muted">custo ${fmtR(v.custo)}</span><br>` : ''}${v.cobrado ? `<b>${fmtR(v.cobrado)}</b>` : v.sugerido != null ? `<span class="muted">sug. ${fmtR(v.sugerido)}</span>` : ''}${v.lucro != null && v.cobrado ? `<br><span class="st-txt-${situacaoMargem(v.margem).st}">lucro ${fmtR(v.lucro)}</span>` : ''}</td>
-        <td style="text-align:right"><button class="btn mini ${vd || !o.fim ? 'borda' : 'prim'}" data-enc="abrir" data-o="${o.id}" data-c="${c.id}">${vd || !o.fim ? 'Abrir ›' : '💰 Abrir ›'}</button></td></tr>`; }).join('')}</tbody></table>` : ''}
+        <td style="text-align:right"><button class="btn mini ${vd || doacaoDaOrdem(o) || !o.fim ? 'borda' : 'prim'}" data-enc="abrir" data-o="${o.id}" data-c="${c.id}">${vd || doacaoDaOrdem(o) || !o.fim ? 'Abrir ›' : '💰 Abrir ›'}</button></td></tr>`; }).join('')}</tbody></table>` : ''}
     ${r.cot.length ? `<h3 style="margin:14px 0 6px">Cotações</h3><table class="lista"><tbody>${r.cot.map(x => `<tr><td class="peq">${fmtDia(x.data)}</td><td>${esc(x.desc || '')}</td><td class="peq">${{ aberta: '💬 em aberto', fechada: '✅ fechou', perdida: '✕ não fechou' }[x.etapa] || ''}</td></tr>`).join('')}</tbody></table>` : ''}
     </div>
     <div class="dlg-pe"><button class="btn perigo" data-cli="cliExcluir" data-c="${c.id}" style="margin-right:auto">Excluir cliente</button><button class="btn prim" data-r="1">Fechar</button></div>`);
@@ -4283,7 +4303,8 @@ function valoresOrdem(o) {
 const vendaDaOrdem = o => o.venda ? S.finLanc.find(v => v.id === o.venda) : (o.k && o.cliId ? S.finLanc.find(v => v.venda && v.cliId === o.cliId && (v.itens || []).some(i => i.k === o.k) && v.data >= diaLocal(o.criado)) : null);
 const statusOrdemTxt = o => { const et = etapaOrdem(o), feitas = o.partes.filter(p => p.feito).length;
   return o.fim ? '📦 pronta ' + fmtDia(diaLocal(o.fim)) : et === 'acabamento' ? '✂️ acabamento' : et === 'imprimindo' ? `🖨️ ${feitas} de ${o.partes.length} placas` : '🕒 na fila'; };
-const prontasSemVenda = cliId => (S.producao || []).filter(o => o.cliId === cliId && o.fim && o.k && !vendaDaOrdem(o));
+const doacaoDaOrdem = o => o.doacao ? S.movs.find(m => m.tipo === 'doacao' && m.doacao === o.doacao) : null;
+const prontasSemVenda = cliId => (S.producao || []).filter(o => o.cliId === cliId && o.fim && o.k && !vendaDaOrdem(o) && !doacaoDaOrdem(o));
 
 function encAbrir(oid, volta) {
   const o = (S.producao || []).find(x => x.id === oid); if (!o) return;
@@ -4299,11 +4320,12 @@ function encAbrir(oid, volta) {
       <div><span class="peq muted">Lucro${v.estimado ? ' (pelo sugerido)' : ''}</span><b class="st-txt-${sm.st}" data-enclucro>${v.lucro != null ? fmtR(v.lucro) : '—'}</b><span class="peq muted" data-encmarg>${v.margem != null ? pct(v.margem) + ' · ' + sm.txt : ''}</span></div>
     </div>
     ${v.custo == null ? '<p class="peq muted">O custo aparece quando a peça tiver gramas e tempo no cadastro, ou quando for finalizada na produção.</p>' : ''}
+    ${doacaoDaOrdem(o) && !vd ? `<div class="aviso lilas peq" style="margin-top:6px"><div>🎁 <b>Doada</b> em ${fmtDia(diaLocal(doacaoDaOrdem(o).t))}. O custo (${v.custo != null ? fmtR(v.custo) : '—'}) aparece no financeiro como doação.</div></div>` : ''}
     ${vd ? `<div class="aviso verde peq" style="margin-top:6px"><div>✅ <b>Pedido finalizado</b>: venda de ${fmtDia(vd.data)} · ${fmtR(vd.valor)}${vd.entrega ? (vd.entregue ? ' · entregue ' + fmtDia(vd.entregue) : ' · entrega ' + fmtDia(vd.entrega)) : ''}</div></div>`
       : !o.fim ? `<div class="aviso amarelo peq" style="margin-top:6px"><div>A peça ainda está na produção. Quando ela ficar pronta, toque em <b>💰 Finalizar pedido</b> para registrar a venda.</div></div>` : ''}
     </div>
     <div class="dlg-pe" style="flex-wrap:wrap"><button class="btn borda" data-enc="cli" data-o="${o.id}" style="margin-right:auto">✎ Cliente</button>
-      ${vd ? `<button class="btn borda" data-enc="verVenda" data-id="${vd.id}">Ver venda</button>`
+      ${vd ? `<button class="btn borda" data-enc="verVenda" data-id="${vd.id}">Ver venda</button>` : doacaoDaOrdem(o) ? ''
         : `${outras.length ? `<button class="btn borda" data-enc="finTodas" data-o="${o.id}" title="Uma venda só com esta e as outras encomendas prontas deste cliente">💰 Finalizar junto com mais ${outras.length}</button>` : ''}<button class="btn prim" data-enc="fin" data-o="${o.id}">💰 Finalizar pedido</button>`}
       <button class="btn borda" data-enc="voltar" data-c="${esc(volta || o.cliId || '')}">${volta ? '‹ Voltar' : 'Fechar'}</button></div>`);
   dlg.onclick = null; dlg.oninput = null; dlg.onchange = null;
@@ -4316,6 +4338,7 @@ function encFinalizar(ordens) {
     itens.push({ k: o.k, q: v.q, preco: pr ? fmtIn(round2(pr / v.q)) : '' }); }
   const naoProntas = ordens.filter(o => !o.fim);
   vendaAbrir(null, false, { cliente: o0.cli || '', itens, valor: total ? fmtIn(round2(total)) : '', encIds: ordens.map(o => o.id),
+    encPrecos: ordens.filter(o => Array.isArray(o.pecas) && o.pecas.length).map(o => { const v = valoresOrdem(o); return { k: o.pecas[0].k, v: v.cobrado || v.sugerido || 0 }; }),
     aviso: naoProntas.length ? 'Atenção: ' + naoProntas.map(o => o.nome).join(', ') + ' ainda não saiu da produção. Ao salvar, o estoque dessa peça fica negativo até você finalizar a ordem.' : '' });
 }
 document.addEventListener('click', e => {
@@ -5648,4 +5671,4 @@ iniciarNuvem();
 </body>
 </html>
 
-<!-- encomenda com as peças que foram (kit desta vez) -->
+<!-- peça doada dentro da venda + custo na venda -->

@@ -4256,6 +4256,13 @@ document.addEventListener('change', e => {
 function valoresOrdem(o) {
   const P = S.param, q = Math.max(1, num(o.q) || 1);
   let cu = null, sug = null;
+  if (Array.isArray(o.pecas) && o.pecas.length) {   // kit “desta vez diferente”: o custo é o das peças que foram
+    let c = 0, s = 0, falta = false;
+    for (const x of o.pecas) { const cp = custoPecaK(x.k); if (cp == null) falta = true; else c += cp * x.q;
+      const a = acharPorChave(x.k), r = a && calcPreco(fichaDe(pidDoItem(a.c, a.l))); if (r && r.preco > 0) s += r.preco * x.q; }
+    const kl = kitDaChave(o.k), kp = kl && kitInfo(kl).preco;
+    cu = falta && !c ? null : c / q; sug = kp > 0 ? kp / q : s ? s / q : null;
+  }
   const imp = o.imp && (S.impressoes || []).find(i => i.id === o.imp), li = imp && (imp.linhas || []).find(x => x.k === o.k);
   if (li && li.custo != null) cu = li.custo;
   const a = o.k && acharPorChave(o.k);
@@ -4283,6 +4290,7 @@ function encAbrir(oid, volta) {
   calcular();
   const v = valoresOrdem(o), vd = vendaDaOrdem(o), sm = situacaoMargem(v.margem), outras = o.cliId ? prontasSemVenda(o.cliId).filter(x => x !== o) : [];
   abrirDialogo(`<div class="dlg-corpo"><h2>🏭 ${esc(o.nome)}${o.q > 1 ? ' <span class="muted">×' + o.q + '</span>' : ''}</h2>
+    ${Array.isArray(o.pecas) && o.pecas.length ? `<p class="peq" style="margin:-4px 0 8px"><b>Foi dentro:</b> ${o.pecas.map(x => { const a = acharPorChave(x.k); return a ? (x.q > 1 ? x.q + '× ' : '') + esc(nomeItem(a.c, a.l, a.co)) : ''; }).filter(Boolean).join(' · ')}</p>` : ''}
     <p class="peq muted" style="margin-top:-6px">Para <b>${esc(o.cli || 'sem cliente')}</b> · pedido em ${fmtDia(diaLocal(o.criado))} · ${statusOrdemTxt(o)}${o.obs ? '<br>' + esc(o.obs) : ''}</p>
     <div class="kit-num">
       <div><span class="peq muted">Custo para você</span><b>${v.custo != null ? fmtR(v.custo) : '—'}</b>${v.q > 1 && v.custo != null ? `<span class="peq muted">${fmtR(v.custo / v.q)} cada</span>` : ''}</div>
@@ -4304,6 +4312,7 @@ function encFinalizar(ordens) {
   const o0 = ordens[0], itens = [];
   let total = 0;
   for (const o of ordens) { const v = valoresOrdem(o), pr = v.cobrado || v.sugerido || 0; total += pr;
+    if (Array.isArray(o.pecas) && o.pecas.length) { for (const x of o.pecas) itens.push({ k: x.k, q: x.q, preco: '' }); continue; }
     itens.push({ k: o.k, q: v.q, preco: pr ? fmtIn(round2(pr / v.q)) : '' }); }
   const naoProntas = ordens.filter(o => !o.fim);
   vendaAbrir(null, false, { cliente: o0.cli || '', itens, valor: total ? fmtIn(round2(total)) : '', encIds: ordens.map(o => o.id),
@@ -5639,4 +5648,4 @@ iniciarNuvem();
 </body>
 </html>
 
-<!-- encomendas: custo, sugerido, cobrado e finalizar pedido -->
+<!-- encomenda com as peças que foram (kit desta vez) -->

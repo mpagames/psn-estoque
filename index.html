@@ -4332,18 +4332,19 @@ function encAbrir(oid, volta) {
     </div>
     <div class="dlg-pe" style="flex-wrap:wrap"><button class="btn borda" data-enc="cli" data-o="${o.id}" style="margin-right:auto">✎ Cliente</button>
       ${vd ? `<button class="btn borda" data-enc="verVenda" data-id="${vd.id}">Ver venda</button>` : doacaoDaOrdem(o) ? ''
-        : `${outras.length ? `<button class="btn borda" data-enc="finTodas" data-o="${o.id}" title="Uma venda só com esta e as outras encomendas prontas deste cliente">💰 Finalizar junto com mais ${outras.length}</button>` : ''}<button class="btn prim" data-enc="fin" data-o="${o.id}">💰 Finalizar pedido</button>`}
+        : `${outras.length ? `<button class="btn borda" data-enc="finTodas" data-o="${o.id}" title="Uma venda só com esta e as outras encomendas prontas deste cliente">💰 Finalizar junto com mais ${outras.length}</button>` : ''}<button class="btn borda" data-enc="doar" data-o="${o.id}" title="Registrar esta encomenda como doação (sai do estoque pelo custo)">🎁 Doar</button><button class="btn prim" data-enc="fin" data-o="${o.id}">💰 Finalizar pedido</button>`}
       <button class="btn borda" data-enc="voltar" data-c="${esc(volta || o.cliId || '')}">${volta ? '‹ Voltar' : 'Fechar'}</button></div>`);
   dlg.onclick = null; dlg.oninput = null; dlg.onchange = null;
 }
-function encFinalizar(ordens) {
+function encFinalizar(ordens, doar) {
   const o0 = ordens[0], itens = [];
   let total = 0;
   for (const o of ordens) { const v = valoresOrdem(o), pr = v.cobrado || v.sugerido || 0; total += pr;
     if (Array.isArray(o.pecas) && o.pecas.length) { for (const x of o.pecas) itens.push({ k: x.k, q: x.q, preco: '' }); continue; }
     itens.push({ k: o.k, q: v.q, preco: pr ? fmtIn(round2(pr / v.q)) : '' }); }
   const naoProntas = ordens.filter(o => !o.fim);
-  vendaAbrir(null, false, { cliente: o0.cli || '', itens, valor: total ? fmtIn(round2(total)) : '', encIds: ordens.map(o => o.id),
+  if (doar) itens.forEach(x => { x.doa = true; x.preco = ''; });
+  vendaAbrir(null, false, { cliente: o0.cli || '', itens, valor: doar ? '' : total ? fmtIn(round2(total)) : '', encIds: ordens.map(o => o.id),
     encPrecos: ordens.filter(o => Array.isArray(o.pecas) && o.pecas.length).map(o => { const v = valoresOrdem(o); return { k: o.pecas[0].k, v: v.cobrado || v.sugerido || 0 }; }),
     aviso: naoProntas.length ? 'Atenção: ' + naoProntas.map(o => o.nome).join(', ') + ' ainda não saiu da produção. Ao salvar, o estoque dessa peça fica negativo até você finalizar a ordem.' : '' });
 }
@@ -4355,6 +4356,7 @@ document.addEventListener('click', e => {
   else if (a === 'cli' && o) ordemEditar(o).then(() => encAbrir(o.id));
   else if (a === 'verVenda') { dlg.close(); vendaAbrir(b.dataset.id); }
   else if (a === 'fin' && o) { if (!o.k) { alerta('Ainda não dá', 'Esta peça nova entra no cadastro quando você finalizar a ordem na Produção. Depois disso dá para finalizar o pedido.'); return; } dlg.close(); encFinalizar([o]); }
+  else if (a === 'doar' && o) { if (!o.k) { alerta('Ainda não dá', 'Esta peça nova entra no cadastro quando você finalizar a ordem na Produção. Depois disso dá para doar.'); return; } dlg.close(); encFinalizar([o], true); }
   else if (a === 'finTodas' && o) { dlg.close(); encFinalizar([o].concat(prontasSemVenda(o.cliId).filter(x => x !== o))); }
 });
 document.addEventListener('input', e => {
@@ -5677,4 +5679,4 @@ iniciarNuvem();
 </body>
 </html>
 
-<!-- encomendas concluídas separadas -->
+<!-- doar direto da encomenda -->

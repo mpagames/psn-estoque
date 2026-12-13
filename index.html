@@ -2467,10 +2467,16 @@ function cliFicha(id) {
     <h3 style="margin:14px 0 6px">Doações</h3>
     ${r.D.length ? `<table class="lista"><tbody>${r.D.map(g => `<tr><td class="peq">${fmtDia(g.data)}</td><td>${esc(g.itens.map(x => qtdTxt(x.k, x.q) + nomeIt(x.k)).join(', '))}</td><td style="text-align:right;white-space:nowrap" class="peq">${g.valor ? 'custo ' + fmtR(g.valor) : ''}</td></tr>`).join('')}</tbody></table>
       <p class="peq muted">Valor das doações pelo <b>custo</b> das peças (o que custou para você), igual ao financeiro.</p>` : '<p class="peq muted">Nenhuma doação.</p>'}
-    ${r.ord.length ? `<h3 style="margin:14px 0 6px">🏭 Encomendas</h3>${prontasSemVenda(c.id).length > 1 ? `<p class="peq" style="margin:-2px 0 6px"><button class="btn mini prim" data-enc="finTodas" data-o="${prontasSemVenda(c.id)[0].id}">💰 Finalizar pedido com as ${prontasSemVenda(c.id).length} prontas</button></p>` : ''}<table class="lista enc-tab"><tbody>${r.ord.map(o => { const v = valoresOrdem(o), vd = vendaDaOrdem(o);
-      return `<tr><td class="peq">${fmtDia(diaLocal(o.criado))}</td><td><b>${esc(o.nome)}</b>${o.q > 1 ? ' ×' + o.q : ''}<br><span class="peq muted">${vd ? '✅ vendida ' + fmtDia(vd.data) : doacaoDaOrdem(o) ? '🎁 doada ' + fmtDia(diaLocal(doacaoDaOrdem(o).t)) : statusOrdemTxt(o)}</span></td>
-        <td class="peq" style="text-align:right;white-space:nowrap">${v.custo != null ? `<span class="muted">custo ${fmtR(v.custo)}</span><br>` : ''}${v.cobrado ? `<b>${fmtR(v.cobrado)}</b>` : v.sugerido != null ? `<span class="muted">sug. ${fmtR(v.sugerido)}</span>` : ''}${v.lucro != null && v.cobrado ? `<br><span class="st-txt-${situacaoMargem(v.margem).st}">lucro ${fmtR(v.lucro)}</span>` : ''}</td>
-        <td style="text-align:right"><button class="btn mini ${vd || doacaoDaOrdem(o) || !o.fim ? 'borda' : 'prim'}" data-enc="abrir" data-o="${o.id}" data-c="${c.id}">${vd || doacaoDaOrdem(o) || !o.fim ? 'Abrir ›' : '💰 Abrir ›'}</button></td></tr>`; }).join('')}</tbody></table>` : ''}
+    ${(() => { if (!r.ord.length) return '';
+      const fechada = o => vendaDaOrdem(o) || doacaoDaOrdem(o), abertas = r.ord.filter(o => !fechada(o)), feitas = r.ord.filter(fechada), pr = prontasSemVenda(c.id);
+      const linha = o => { const v = valoresOrdem(o), vd = vendaDaOrdem(o), dd = !vd && doacaoDaOrdem(o);
+        return `<tr><td class="peq">${fmtDia(diaLocal(o.criado))}</td><td><b>${esc(o.nome)}</b>${o.q > 1 ? ' ×' + o.q : ''}<br><span class="peq muted">${vd ? '✅ vendida ' + fmtDia(vd.data) : dd ? '🎁 doada ' + fmtDia(diaLocal(dd.t)) : statusOrdemTxt(o)}</span></td>
+        <td class="peq" style="text-align:right;white-space:nowrap">${v.custo != null ? `<span class="muted">custo ${fmtR(v.custo)}</span>` : ''}${dd ? '' : v.cobrado ? `<br><b>${fmtR(v.cobrado)}</b>` : v.sugerido != null ? `<br><span class="muted">sug. ${fmtR(v.sugerido)}</span>` : ''}${!dd && v.lucro != null && v.cobrado ? `<br><span class="st-txt-${situacaoMargem(v.margem).st}">lucro ${fmtR(v.lucro)}</span>` : ''}</td>
+        <td style="text-align:right"><button class="btn mini ${vd || dd || !o.fim ? 'borda' : 'prim'}" data-enc="abrir" data-o="${o.id}" data-c="${c.id}">${vd || dd || !o.fim ? 'Abrir ›' : '💰 Abrir ›'}</button></td></tr>`; };
+      return `<h3 style="margin:14px 0 6px">🏭 Encomendas${abertas.length ? ` <span class="peq muted">(${abertas.length} em aberto)</span>` : ''}</h3>
+        ${pr.length > 1 ? `<p class="peq" style="margin:-2px 0 6px"><button class="btn mini prim" data-enc="finTodas" data-o="${pr[0].id}">💰 Finalizar pedido com as ${pr.length} prontas</button></p>` : ''}
+        ${abertas.length ? `<table class="lista enc-tab"><tbody>${abertas.map(linha).join('')}</tbody></table>` : '<p class="peq muted">Nenhuma encomenda em aberto.</p>'}
+        ${feitas.length ? `<details style="margin-top:6px"><summary class="peq"><b>Concluídas</b> (${feitas.length}): vendidas ou doadas</summary><table class="lista enc-tab"><tbody>${feitas.map(linha).join('')}</tbody></table></details>` : ''}`; })()}
     ${r.cot.length ? `<h3 style="margin:14px 0 6px">Cotações</h3><table class="lista"><tbody>${r.cot.map(x => `<tr><td class="peq">${fmtDia(x.data)}</td><td>${esc(x.desc || '')}</td><td class="peq">${{ aberta: '💬 em aberto', fechada: '✅ fechou', perdida: '✕ não fechou' }[x.etapa] || ''}</td></tr>`).join('')}</tbody></table>` : ''}
     </div>
     <div class="dlg-pe"><button class="btn perigo" data-cli="cliExcluir" data-c="${c.id}" style="margin-right:auto">Excluir cliente</button><button class="btn prim" data-r="1">Fechar</button></div>`);
@@ -5671,4 +5677,4 @@ iniciarNuvem();
 </body>
 </html>
 
-<!-- doação do cliente pelo custo -->
+<!-- encomendas concluídas separadas -->

@@ -279,6 +279,7 @@ html.trancado #portao{display:flex}
 .kb-col{background:#f3eef9;border-radius:14px;padding:10px;min-height:120px;display:flex;flex-direction:column}.kb-col.kb-imprimindo{background:#fbf5e3}.kb-col.kb-acabamento{background:#eaf6ec}
 .kb-vazio{text-align:center;padding:20px 0}
 .kb-col .ord-card{padding:9px 10px}.kb-col .ord-topo{flex-direction:column;gap:4px}.kb-col .ord-topo>div:last-child{text-align:left!important}
+.ord-vz { display:inline-block; padding:0 7px; border-radius:99px; background:#e4d9f2; color:#4b2a86; font-size:.85em; white-space:nowrap; }
 .ord-parte > .btn.mini { padding-left:8px; padding-right:8px; margin:0; } .ord-parte > .btn + .btn { margin-left:-3px; }
 .kb-col .ord-barra{width:100%}.kb-col .ord-parte{padding:5px 6px}.kb-col .linha-btns .btn{font-size:.78rem}
 @media (max-width:1000px){.kanban{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -2690,20 +2691,27 @@ function historicoProducao() {
     <p class="peq muted" style="margin:8px 0 0">As partes impressas ganham custo quando a peça é finalizada (aparece como 📦 Finalizada).</p></div>`;
   return h;
 }
+/* uma linha por placa: as várias vezes da mesma placa ficam juntas, com o contador 1/4 */
+function gruposVezes(ps) { const m = new Map(); for (const p of ps) { const k = chaveVezes(p); if (!m.has(k)) m.set(k, []); m.get(k).push(p); } return [...m.values()]; }
+function linhaPlaca(o, L) {
+  const n = L.length, ok = L.filter(p => p.feito), prox = L.find(p => !p.feito), p = prox || L[0], base = nomeBase(p), ult = ok[ok.length - 1], f = ult && ult.feito;
+  const dia = f ? fmtDia(diaLocal(f.t)) + (f.rolo ? ' · rolo nº ' + ((S.rolos.find(r => r.id === f.rolo) || {}).num || '?') : ' · sem rolo') : '';
+  const gF = ok.reduce((t, x) => t + num(x.feito.g), 0), mF = ok.reduce((t, x) => t + num(x.feito.min), 0);
+  return `<div class="ord-parte ${prox ? '' : 'feita'}">
+      <span class="ord-tick">${prox ? '⬜' : '✅'}</span>
+      <span style="flex:1;min-width:150px">${p.cor ? corBolinha(p.cor) : ''} <b>${esc(nomeParte({ placa: p.placa, nome: base, cor: p.cor }))}</b>${n > 1 ? ` <b class="ord-vz" title="${ok.length} de ${n} vezes impressas">${ok.length}/${n}</b>` : ''}${base && p.cor ? ` <span class="peq muted">${esc(p.cor)}</span>` : ''}
+        <span class="peq muted">· ${prox ? `${num(p.g) > 0 ? fmtN(p.g, 0) + ' g' : '? g'}${num(p.min) > 0 ? ' · ' + fmtHoras(p.min / 60) : ''}${n > 1 ? ' cada' : ''}${ok.length ? ' · última ' + dia : ''}`
+          : `${fmtN(gF, 0)} g${mF ? ' · ' + fmtHoras(mF / 60) : ''}${n > 1 ? ' no total' : ''} · impresso ${dia}`}</span></span>
+      ${prox ? `<button class="btn mini ok" data-pr="marcar" data-o="${o.id}" data-p="${prox.id}">✅ Imprimi${n > 1 ? ` ${ok.length + 1}/${n}` : ''}</button>` : ''}${ult ? `<button class="btn mini borda" data-pr="desmarcar" data-o="${o.id}" data-p="${ult.id}" title="Desmarcar${n > 1 ? ' a última vez' : ''} (o filamento volta para o rolo)">↩</button>` : ''}${prox ? `<button class="btn mini borda" data-pr="repetir" data-o="${o.id}" data-p="${prox.id}" title="Imprimir esta placa mais uma vez">+1×</button><button class="btn mini borda" data-pr="parteEd" data-o="${o.id}" data-p="${prox.id}" title="Mudar placa, nome, cor, gramas, quantas vezes">✎</button>` : ''}</div>`;
+}
 function cardOrdem(o) {
   const et = etapaOrdem(o), feitas = o.partes.filter(p => p.feito).length, tot = o.partes.length, a = acharPorChave(o.k);
   const pend = o.partes.filter(p => !p.feito);
   return `<div class="ord-card ord-${et}">
     <div class="ord-topo"><div><b>${esc(o.nome)}</b>${o.q > 1 ? ` <b>×${o.q}</b>` : ''}${o.cli ? ` <span class="peq muted">· para ${esc(o.cli)}</span>` : ''}
       <div class="peq muted">Começou ${fmtDia(diaLocal(o.criado))}${o.obs ? ' · ' + esc(o.obs) : ''}${a ? '' : o.nova ? ' · 🆕 <b>peça nova</b>: entra no cadastro quando finalizar' : ' · <span style="color:var(--zero)">item não está mais no cadastro</span>'}</div></div>
-      <div class="peq" style="text-align:right;white-space:nowrap"><b>${feitas} de ${tot}</b> partes<div class="ord-barra"><i style="width:${tot ? Math.round(feitas / tot * 100) : 0}%"></i></div></div></div>
-    <div class="ord-partes">${o.partes.map(p => `<div class="ord-parte ${p.feito ? 'feita' : ''}">
-      <span class="ord-tick">${p.feito ? '✅' : '⬜'}</span>
-      <span style="flex:1;min-width:150px">${p.cor ? corBolinha(p.cor) : ''} <b>${esc(nomeParte(p))}</b>${p.nome && p.cor ? ` <span class="peq muted">${esc(p.cor)}</span>` : ''}
-        <span class="peq muted">· ${p.feito ? `${fmtN(p.feito.g, 0)} g${p.feito.min ? ' · ' + fmtHoras(p.feito.min / 60) : ''} · impresso ${fmtDia(diaLocal(p.feito.t))}${p.feito.rolo ? ' · rolo nº ' + ((S.rolos.find(r => r.id === p.feito.rolo) || {}).num || '?') : ' · sem rolo'}`
-          : `${num(p.g) > 0 ? fmtN(p.g, 0) + ' g' : '? g'}${num(p.min) > 0 ? ' · ' + fmtHoras(p.min / 60) : ''}`}</span></span>
-      ${p.feito ? `<button class="btn mini borda" data-pr="desmarcar" data-o="${o.id}" data-p="${p.id}" title="Desmarcar (o filamento volta para o rolo)">↩</button>`
-        : `<button class="btn mini ok" data-pr="marcar" data-o="${o.id}" data-p="${p.id}">✅ Imprimi</button><button class="btn mini borda" data-pr="repetir" data-o="${o.id}" data-p="${p.id}" title="Imprimir esta placa mais uma vez (duplicar)">+1×</button><button class="btn mini borda" data-pr="parteEd" data-o="${o.id}" data-p="${p.id}" title="Mudar placa, nome, cor, gramas, quantas vezes">✎</button>`}</div>`).join('')}</div>
+      <div class="peq" style="text-align:right;white-space:nowrap"><b>${feitas} de ${tot}</b> ${gruposVezes(o.partes).length < tot ? 'impressões' : 'partes'}<div class="ord-barra"><i style="width:${tot ? Math.round(feitas / tot * 100) : 0}%"></i></div></div></div>
+    <div class="ord-partes">${gruposVezes(o.partes).map(L => linhaPlaca(o, L)).join('')}</div>
     <div class="linha-btns" style="margin-top:8px">
       ${et === 'acabamento' ? `<button class="btn ok" data-pr="finalizar" data-o="${o.id}">📦 Finalizar: entrar no estoque</button>` : ''}
       ${pend.length > 1 ? `<button class="btn mini borda" data-pr="marcarVarias" data-o="${o.id}">✅ Imprimi várias partes</button>` : ''}
@@ -2729,7 +2737,7 @@ function previaPartes(f) {
   if (!co) { el.innerHTML = ''; return; }
   const ps = partesDoItem(c, l, co, q), cs = [...new Set(ps.map(p => p.cor).filter(Boolean))];
   el.innerHTML = `<p class="peq" style="margin:8px 0 4px"><b>Placas que vão aparecer</b> <span class="muted">(do cadastro; dá para mudar depois)</span></p>` +
-    ps.map(p => `<div class="peq">${p.cor ? corBolinha(p.cor) : '⬜'} ${esc(nomeParte(p))}${(p.nome || p.placa) && p.cor ? ' <span class="muted">(' + esc(p.cor) + ')</span>' : ''} · ${num(p.g) > 0 ? fmtN(p.g, 0) + ' g' : '? g'}${num(p.min) > 0 ? ' · ' + fmtHoras(p.min / 60) : ''}</div>`).join('') +
+    gruposVezes(ps).map(L => [Object.assign({}, L[0], { nome: nomeBase(L[0]) }), L.length]).map(([p, n]) => `<div class="peq">${p.cor ? corBolinha(p.cor) : '⬜'} ${esc(nomeParte(p))}${n > 1 ? ` <b>× ${n}</b>` : ''}${(p.nome || p.placa) && p.cor ? ' <span class="muted">(' + esc(p.cor) + ')</span>' : ''} · ${num(p.g) > 0 ? fmtN(p.g, 0) + ' g' : '? g'}${num(p.min) > 0 ? ' · ' + fmtHoras(p.min / 60) : ''}</div>`).join('') +
     (!temPartes(l) ? `<p class="peq muted">Esta peça não está separada por placas no cadastro. Use <b>+ Placa</b> na ordem; ao finalizar, o sistema pergunta se guarda as placas no cadastro.</p>` : '') +
     (outras && cs.length ? `<div class="lin-partes" style="margin-top:8px"><span class="peq"><b>🎨 Troque as cores</b> <span class="muted">(todas as placas daquela cor mudam juntas). Vira um item separado no estoque, com as mesmas placas.</span></span>
       ${cs.map((cr, j) => `<div class="parte">${corBolinha(cr)} <span class="peq" style="min-width:90px">${esc(cr)}</span> <span class="peq muted">→</span>
@@ -2862,7 +2870,7 @@ async function desmarcarParte(o, p) {
   acao('desmarcar ' + nomeParte(p), () => { if (p.feito.fm) S.filmovs = S.filmovs.filter(f => f.id !== p.feito.fm); p.feito = null; });
 }
 async function falhouParte(o) {
-  const pend = o.partes.filter(p => !p.feito);
+  const pend = gruposVezes(o.partes.filter(p => !p.feito)).map(L => L[0]);   // a mesma placa aparece uma vez só
   const v = await formulario('❌ Uma impressão falhou', `<p class="peq muted">O filamento perdido sai do rolo e aparece em <b>Perdas</b>. A parte continua na lista para imprimir de novo.</p>
     <label class="campo">Qual parte?<select name="p">${pend.map(p => `<option value="${p.id}">${esc(nomeParte(p))}${p.nome && p.cor ? ' · ' + esc(p.cor) : ''}</option>`).join('')}</select></label>
     <label class="campo">Motivo<select name="motivo">${MOTIVOS_PERDA.map(m => `<option>${m}</option>`).join('')}</select></label>
@@ -2905,7 +2913,7 @@ async function parteEditar(o, p) {
     <div class="linha-btns"><label class="campo">Gramas<input name="g" type="text" inputmode="decimal" value="${fmtIn(q.g)}" style="width:100px"></label>
       <label class="campo">Minutos<input name="min" type="text" inputmode="decimal" value="${fmtIn(q.min)}" style="width:100px"></label>
       <label class="campo">× vezes<input name="vz" type="text" inputmode="numeric" value="${irmas.length || 1}" style="width:80px"></label></div>
-    <p class="peq muted">Gramas e minutos de <b>1 impressão</b>. Em <b>× vezes</b>, quantas vezes essa placa vai ser impressa no total${feitas ? ` (já ${feitas === 1 ? 'saiu 1' : 'saíram ' + feitas})` : ''}. Cada vez vira uma linha para marcar.</p>
+    <p class="peq muted">Gramas e minutos de <b>1 impressão</b>. Em <b>× vezes</b>, quantas vezes essa placa vai ser impressa no total${feitas ? ` (já ${feitas === 1 ? 'saiu 1' : 'saíram ' + feitas})` : ''}.</p>
     ${pend > 1 ? `<label class="peq" style="display:flex;gap:6px;align-items:center;margin-top:8px"><input type="checkbox" name="so" value="1"> Mudar só esta vez (as outras ficam como estão)</label>` : ''}
     ${nova ? '' : `<label class="peq" style="display:flex;gap:6px;align-items:center;margin-top:8px"><input type="checkbox" name="tirar" value="1"> Tirar esta ${irmas.length > 1 ? 'vez' : 'parte'} da ordem</label>`}`, nova ? 'Adicionar' : 'Salvar');
   if (!v) return;
@@ -5718,4 +5726,4 @@ iniciarNuvem();
 </body>
 </html>
 
-<!-- quantas vezes imprimir a placa -->
+<!-- placa com contador de vezes -->

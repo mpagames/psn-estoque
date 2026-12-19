@@ -279,6 +279,7 @@ html.trancado #portao{display:flex}
 .kb-col{background:#f3eef9;border-radius:14px;padding:10px;min-height:120px;display:flex;flex-direction:column}.kb-col.kb-imprimindo{background:#fbf5e3}.kb-col.kb-acabamento{background:#eaf6ec}
 .kb-vazio{text-align:center;padding:20px 0}
 .kb-col .ord-card{padding:9px 10px}.kb-col .ord-topo{flex-direction:column;gap:4px}.kb-col .ord-topo>div:last-child{text-align:left!important}
+.ord-parte > .btn.mini { padding-left:8px; padding-right:8px; margin:0; } .ord-parte > .btn + .btn { margin-left:-3px; }
 .kb-col .ord-barra{width:100%}.kb-col .ord-parte{padding:5px 6px}.kb-col .linha-btns .btn{font-size:.78rem}
 @media (max-width:1000px){.kanban{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:640px){.kanban{grid-template-columns:1fr}}
@@ -2702,7 +2703,7 @@ function cardOrdem(o) {
         <span class="peq muted">· ${p.feito ? `${fmtN(p.feito.g, 0)} g${p.feito.min ? ' · ' + fmtHoras(p.feito.min / 60) : ''} · impresso ${fmtDia(diaLocal(p.feito.t))}${p.feito.rolo ? ' · rolo nº ' + ((S.rolos.find(r => r.id === p.feito.rolo) || {}).num || '?') : ' · sem rolo'}`
           : `${num(p.g) > 0 ? fmtN(p.g, 0) + ' g' : '? g'}${num(p.min) > 0 ? ' · ' + fmtHoras(p.min / 60) : ''}`}</span></span>
       ${p.feito ? `<button class="btn mini borda" data-pr="desmarcar" data-o="${o.id}" data-p="${p.id}" title="Desmarcar (o filamento volta para o rolo)">↩</button>`
-        : `<button class="btn mini ok" data-pr="marcar" data-o="${o.id}" data-p="${p.id}">✅ Imprimi</button><button class="btn mini borda" data-pr="parteEd" data-o="${o.id}" data-p="${p.id}" title="Mudar placa, nome, cor, gramas">✎</button>`}</div>`).join('')}</div>
+        : `<button class="btn mini ok" data-pr="marcar" data-o="${o.id}" data-p="${p.id}">✅ Imprimi</button><button class="btn mini borda" data-pr="repetir" data-o="${o.id}" data-p="${p.id}" title="Imprimir esta placa mais uma vez (duplicar)">+1×</button><button class="btn mini borda" data-pr="parteEd" data-o="${o.id}" data-p="${p.id}" title="Mudar placa, nome, cor, gramas, quantas vezes">✎</button>`}</div>`).join('')}</div>
     <div class="linha-btns" style="margin-top:8px">
       ${et === 'acabamento' ? `<button class="btn ok" data-pr="finalizar" data-o="${o.id}">📦 Finalizar: entrar no estoque</button>` : ''}
       ${pend.length > 1 ? `<button class="btn mini borda" data-pr="marcarVarias" data-o="${o.id}">✅ Imprimi várias partes</button>` : ''}
@@ -2879,21 +2880,58 @@ async function falhouParte(o) {
   });
   toast(`Perda registrada: ${fmtN(g, 0)} g · ${fmtR(x.custo)}`, true);
 }
+/* a mesma placa impressa várias vezes = várias linhas iguais, numeradas “(1ª de 3)” */
+const nomeBase = p => { const n = (p.nome || '').replace(/\s*\(\d+ª de \d+\)$/, '').trim(); return !p.placa && semAcento(n) === semAcento(p.cor || '') ? '' : n; };
+const chaveVezes = p => [p.placa || '', semAcento(nomeBase(p)), semAcento(p.cor || '')].join('|');
+const irmasDaPlaca = (o, p) => { const k = chaveVezes(p); return o.partes.filter(x => chaveVezes(x) === k); };
+function renumerarVezes(o, chaves) {
+  for (const k of new Set(chaves)) {
+    const L = o.partes.filter(x => chaveVezes(x) === k), n = L.length;
+    L.map(x => [x, nomeBase(x)]).forEach(([x, base], i) => { x.nome = n > 1 ? ((base || (x.placa ? '' : x.cor || 'Parte')) + ` (${i + 1}ª de ${n})`).trim() : base; });
+  }
+}
+function repetirPlaca(o, p) {
+  acao('mais 1 vez: ' + o.nome, () => { const L = irmasDaPlaca(o, p), k = chaveVezes(p);
+    o.partes.splice(o.partes.indexOf(L[L.length - 1]) + 1, 0, Object.assign({}, p, { id: 'pp' + uid(), feito: null })); renumerarVezes(o, [k]); });
+  toast(`Placa repetida: agora são ${irmasDaPlaca(o, p).length} vezes`, true);
+}
 async function parteEditar(o, p) {
   const nova = !p, q = p || { nome: '', cor: '', g: null, min: null };
+  const irmas = nova ? [] : irmasDaPlaca(o, p), feitas = irmas.filter(x => x.feito).length, pend = irmas.length - feitas;
   const v = await formulario(nova ? 'Nova placa / parte' : 'Editar placa / parte', `
     <div class="linha-btns"><label class="campo" style="width:90px">Placa nº<input name="placa" type="text" inputmode="numeric" value="${placaDe(q.placa) || ''}" placeholder="nº"></label>
-    <label class="campo" style="flex:1">O que tem nela <span class="muted peq">(ex.: Base, Cestinhas)</span><input name="nome" type="text" value="${esc(q.nome || '')}"></label></div>
+    <label class="campo" style="flex:1">O que tem nela <span class="muted peq">(ex.: Base, Cestinhas)</span><input name="nome" type="text" value="${esc(nomeBase(q))}"></label></div>
     <label class="campo">Cor<select name="cor"><option value="">— escolha a cor —</option>${opcoesCores(q.cor, coresDoEstoque())}</select></label>
     <div class="linha-btns"><label class="campo">Gramas<input name="g" type="text" inputmode="decimal" value="${fmtIn(q.g)}" style="width:100px"></label>
-      <label class="campo">Minutos<input name="min" type="text" inputmode="decimal" value="${fmtIn(q.min)}" style="width:100px"></label></div>
-    ${nova ? '' : `<label class="peq" style="display:flex;gap:6px;align-items:center;margin-top:8px"><input type="checkbox" name="tirar" value="1"> Tirar esta parte da ordem</label>`}`, nova ? 'Adicionar' : 'Salvar');
+      <label class="campo">Minutos<input name="min" type="text" inputmode="decimal" value="${fmtIn(q.min)}" style="width:100px"></label>
+      <label class="campo">× vezes<input name="vz" type="text" inputmode="numeric" value="${irmas.length || 1}" style="width:80px"></label></div>
+    <p class="peq muted">Gramas e minutos de <b>1 impressão</b>. Em <b>× vezes</b>, quantas vezes essa placa vai ser impressa no total${feitas ? ` (já ${feitas === 1 ? 'saiu 1' : 'saíram ' + feitas})` : ''}. Cada vez vira uma linha para marcar.</p>
+    ${pend > 1 ? `<label class="peq" style="display:flex;gap:6px;align-items:center;margin-top:8px"><input type="checkbox" name="so" value="1"> Mudar só esta vez (as outras ficam como estão)</label>` : ''}
+    ${nova ? '' : `<label class="peq" style="display:flex;gap:6px;align-items:center;margin-top:8px"><input type="checkbox" name="tirar" value="1"> Tirar esta ${irmas.length > 1 ? 'vez' : 'parte'} da ordem</label>`}`, nova ? 'Adicionar' : 'Salvar');
   if (!v) return;
   if (v.tirar) { if (!await confirmar('Tirar ' + esc(nomeParte(p)) + ' da ordem?', '<p>Ela ainda não foi impressa, então nenhum filamento muda.</p>', 'Tirar', true)) return;
-    return acao('tirar parte ' + nomeParte(p), () => { o.partes = o.partes.filter(x => x !== p); }); }
+    return acao('tirar parte ' + nomeParte(p), () => { const k = chaveVezes(p); o.partes = o.partes.filter(x => x !== p); if (irmas.length > 1) renumerarVezes(o, [k]); }); }
   const dados = { placa: placaDe(v.placa), nome: v.nome.trim(), cor: v.cor, g: num(v.g) > 0 ? round2(num(v.g)) : null, min: num(v.min) > 0 ? round2(num(v.min)) : null };
   if (!dados.placa) delete dados.placa;
-  acao((nova ? 'nova parte em ' : 'editar parte de ') + o.nome, () => { if (nova) o.partes.push(Object.assign({ id: 'pp' + uid(), feito: null }, dados)); else { if (!dados.placa) delete p.placa; Object.assign(p, dados); } o.partes = ordemPlacas(o.partes); });
+  const pedido = Math.min(99, Math.max(1, Math.round(num(v.vz)) || 1)), so = !!v.so, total = nova || so ? pedido : Math.max(pedido, feitas + 1);
+  const por = (x, d) => { if (!d.placa) delete x.placa; Object.assign(x, d); };
+  acao((nova ? 'nova parte em ' : 'editar parte de ') + o.nome, () => {
+    const antes = nova ? [] : [chaveVezes(p)];
+    if (nova) for (let i = 0; i < total; i++) o.partes.push(Object.assign({ id: 'pp' + uid(), feito: null }, dados));
+    else if (so) por(p, dados);
+    else {
+      const faltam = irmas.filter(x => !x.feito), querem = total - feitas;
+      for (const x of irmas) { if (x.feito) { x.nome = dados.nome; if (dados.placa) x.placa = dados.placa; else delete x.placa; } else por(x, dados); }
+      const sair = new Set(faltam.filter(x => x !== p).reverse().slice(0, Math.max(0, faltam.length - querem)));
+      o.partes = o.partes.filter(x => !sair.has(x));
+      const ult = Math.max(...irmas.filter(x => !sair.has(x)).map(x => o.partes.indexOf(x)));
+      for (let i = faltam.length; i < querem; i++) o.partes.splice(ult + 1, 0, Object.assign({ id: 'pp' + uid(), feito: null }, dados));
+    }
+    o.partes = ordemPlacas(o.partes);
+    const toca = o.partes.filter(x => irmas.includes(x) || (nova && !x.feito) || x === p).map(chaveVezes).concat(antes);
+    renumerarVezes(o, nova ? [chaveVezes(dados)] : toca);
+  });
+  if (!nova && !so && pedido < total) toast(`Já ${feitas === 1 ? 'saiu 1' : 'saíram ' + feitas}, então ficou ${total}×. Para não imprimir mais, use “Tirar esta vez”.`);
 }
 async function ordemEditar(o) {
   const v = await formulario('Editar ordem', (o.nova && !o.k ? `<label class="campo">Nome da peça nova<input name="nnome" type="text" value="${esc(o.nova.nome)}"></label>` : `<p><b>${esc(o.nome)}</b>${o.q > 1 ? ' ×' + o.q : ''}</p>`) + `
@@ -2996,6 +3034,7 @@ document.addEventListener('click', e => {
     case 'marcarVarias': if (o) marcarPartes(o.id); break;
     case 'desmarcar': if (p) desmarcarParte(o, p); break;
     case 'falhou': if (o) falhouParte(o); break;
+    case 'repetir': if (p) repetirPlaca(o, p); break;
     case 'parteEd': if (p) parteEditar(o, p); break;
     case 'parteAdd': if (o) parteEditar(o, null); break;
     case 'ordemEd': if (o) ordemEditar(o); break;
@@ -5679,4 +5718,4 @@ iniciarNuvem();
 </body>
 </html>
 
-<!-- doar direto da encomenda (2) -->
+<!-- quantas vezes imprimir a placa -->
